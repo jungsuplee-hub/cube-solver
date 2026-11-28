@@ -15,8 +15,21 @@ function pose(P,p){
  var r=u.clone().cross(n).normalize();
  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(r,u,n)).invert();
 }
-function label(P,id,reference){var f=P.faces.find(f=>f.id===id);if(!f)return faceName(id);var key=P.solvedState()[f.center==null?f.stickers[0]:f.center], physical=CL.phys?CL.phys(P,key):key;
- return faceName(id)+(reference?' · '+(colors[physical]||physical):'');}
+function colorInfo(P,id,m){
+ var f=P.faces.find(f=>f.id===id);if(!f)return null;
+ var fixed=(!P.twisty && P.n%2===1)||P.id==='megaminx';
+ var center=f.center, key=fixed?P.solvedState()[center==null?f.stickers[0]:center]:(center!=null&&P.id==='skewb'?m.sampled[center]:null);
+ if(!key||!P.colors[key])return null;
+ var physical=CL.phys?CL.phys(P,key):key;
+ return {name:colors[physical]||physical,hex:P.colors[key].hex,fixed:fixed};
+}
+function colorLine(P,id,role,m){
+ var line=element('div','guide-color-line'), info=colorInfo(P,id,m);
+ var name=element('span','guide-color-role',role+' · '+faceName(id));line.append(name);
+ if(info){var value=element('span','guide-color-value'), swatch=element('i','guide-color-swatch');swatch.style.backgroundColor=info.hex;swatch.setAttribute('aria-hidden','true');value.append(swatch,element('b','',info.name+(info.fixed?' 중심':' (촬영값)')));line.append(value);}
+ else {line.append(element('span','guide-color-unfixed',P.id==='skewb'?'중심색은 이동 가능':'고정 중심색 없음'));}
+ return line;
+}
 function mesh(P,scan){
  var solved=P.solvedState(),isReference=!P.twisty&&P.n%2!==0, model=[],max=0, sampled={};
  if(scan.samples&&Object.keys(scan.samples).length&&CL.colorUtil){try{sampled=CL.colorUtil.classify(P,scan.samples,{centerColor:i=>solved[i]});}catch(e){}}
@@ -35,21 +48,18 @@ function mesh(P,scan){
  });
  });
  // geometry labels identify faces, not their actual colors when centers are movable.
- return {model,max};
+ return {model,max,sampled};
 }
 function draw(canvas,P,m,q,active){
  var ctx=canvas.getContext('2d'), w=canvas.width,h=canvas.height;
  ctx.clearRect(0,0,w,h);ctx.fillStyle='#f5f8fc';ctx.fillRect(0,0,w,h);
  // Slight top/right viewing angle: physical front remains the large face.
- var tilt=new T.Quaternion().setFromEuler(new T.Euler(.28,-.36,0,'XYZ')), v=tilt.multiply(q.clone()),scale=Math.min(w,h)*.40/m.max;
+ var tilt=new T.Quaternion().setFromEuler(new T.Euler(.28,-.36,0,'XYZ')), v=tilt.multiply(q.clone()),scale=Math.min(w,h)*.46/m.max;
  var visible=m.model.filter(s=>s.n.clone().applyQuaternion(v).z>.005).map(s=>({s,p:s.pts.map(p=>p.clone().applyQuaternion(v))}));
  visible.sort((a,b)=>a.p.reduce((z,p)=>z+p.z,0)/a.p.length-b.p.reduce((z,p)=>z+p.z,0)/b.p.length);
- var centers={};
- visible.forEach(o=>{ctx.beginPath();o.p.forEach((p,i)=>{var x=w/2+p.x*scale,y=h/2-p.y*scale;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=o.s.col;ctx.fill();ctx.strokeStyle='#253246';ctx.lineWidth=1.5;ctx.stroke();
- var c=centers[o.s.id]||(centers[o.s.id]={x:0,y:0,n:0,z:o.s.n.clone().applyQuaternion(v).z});
- o.p.forEach(p=>{c.x+=w/2+p.x*scale;c.y+=h/2-p.y*scale;c.n++});
- });
- Object.entries(centers).forEach(([id,c])=>{if(c.z<.24)return;var x=c.x/c.n,y=c.y/c.n,txt=faceName(id);ctx.font='bold 13px system-ui';var tw=ctx.measureText(txt).width+14;ctx.fillStyle=id===active?'#16375d':'#ffffffed';ctx.beginPath();ctx.roundRect(x-tw/2,y-12,tw,24,8);ctx.fill();ctx.fillStyle=id===active?'white':'#1e324b';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y);});
+ visible.forEach(o=>{ctx.beginPath();o.p.forEach((p,i)=>{var x=w/2+p.x*scale,y=h/2-p.y*scale;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=o.s.col;ctx.fill();ctx.strokeStyle='#253246';ctx.lineWidth=1.5;ctx.stroke();});
+ // No face-name text or badges on the puzzle: every sticker stays visible.
+
 }
 CL.renderScanGuide=function(scan){
  var P=scan.P, step=scan.step, plan=scan.plan, s=plan[step], target=pose(P,s), before=step?plan[step-1]:s, prior=pose(P,before), initial=pose(P,plan[0]), m=mesh(P,scan);
@@ -67,14 +77,15 @@ CL.renderScanGuide=function(scan){
  }else instruction='방금 찍은 면에서 아래 애니메이션처럼 큐브 전체를 움직여 '+faceName(s.face)+'이 카메라를 향하게 하세요. '+faceName(top)+'과 만나는 변을 화면 위쪽에 두세요.';
  if(step>0&&scan.done[step])instruction='이미 촬영한 면입니다. 기준 방향을 다시 맞춘 뒤 다시 촬영할 수 있습니다.';
  wrap.append(element('p','guide-instruction',instruction));
- var poses=element('div','guide-poses'),makePanel=(title,q,active)=>{var card=element('div','guide-pose'),can=document.createElement('canvas');can.width=240;can.height=184;can.setAttribute('aria-label',title);card.append(element('span','guide-pose-title',title),can);draw(can,P,m,q,active);poses.append(card);return can;};
- makePanel(step?'이전 촬영 자세':'시작 자세',prior,before.face);
- poses.append(element('div','guide-direction',step?'→':'＝'));
- var canvas=makePanel('촬영할 자세 · '+faceName(s.face),target,s.face);wrap.append(poses);
- var details=element('div','guide-reference');
- details.append(element('span','','카메라를 향할 면: '+label(P,s.face,ref)),element('span','','화면 위쪽 기준: '+label(P,top,ref)));
+ var details=element('div','guide-reference guide-reference-primary');
+ details.append(colorLine(P,s.face,'카메라를 향할 면',m),colorLine(P,top,'화면 위쪽 기준 면',m));
  wrap.append(details);
- if(!ref)wrap.append(element('small','guide-note','그림의 색은 면을 구분하는 기준입니다. 섞인 큐브의 실제 색과 다를 수 있습니다. 촬영한 면은 인식 색상으로 표시합니다.'));
+ var poses=element('div','guide-poses'),makePanel=(title,q,p)=>{var card=element('div','guide-pose'),can=document.createElement('canvas');can.width=240;can.height=184;can.setAttribute('aria-label',title);card.append(element('span','guide-pose-title',title),can);draw(can,P,m,q,p.face);var legend=element('div','guide-pose-legend');legend.append(colorLine(P,p.face,'정면',m),colorLine(P,topOf(p),'위쪽',m));card.append(legend);poses.append(card);return can;};
+ makePanel(step?'이전 촬영 자세':'시작 자세',prior,before);
+ poses.append(element('div','guide-direction',step?'→':'＝'));
+ var canvas=makePanel('촬영할 자세',target,s);wrap.append(poses);
+ if(P.id==='megaminx')wrap.append(element('small','guide-note','중심색은 앱의 기본 색상 배치 기준입니다. 실제 제품의 색 배치가 다르면 인접면 방향을 확인하세요.'));
+ else if(!ref)wrap.append(element('small','guide-note','이 퍼즐은 고정 중심색이 없습니다. 그림의 기본 색은 방향 구분용이며, 촬영한 면은 인식 색상으로 표시합니다.'));
  var button=element('button','btn guide-replay',step?'▶ 전체 큐브 회전 다시 보기':'▶ 잡는 자세 다시 보기');button.type='button';wrap.append(button);
  function animate(){
  if(scan._guideRAF)cancelAnimationFrame(scan._guideRAF);
