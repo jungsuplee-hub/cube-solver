@@ -116,9 +116,9 @@
 
   // 返回 { ok, errors:[]（中文文本）, issues:[{k, p}]（可翻译：键 + 参数，颜色用颜色键、位置用面字母）, facelets（成功时） }
   function validate(state) {
-    var errors = [], issues = [], i;
-    function I(k, p) { issues.push({ k: k, p: p || {} }); }
-    function fail() { return { ok: false, errors: errors, issues: issues }; }
+    var errors = [], issues = [], marks = [], i;
+    function I(k, p, ids) { issues.push({ k: k, p: p || {} }); if(ids)marks.push.apply(marks,ids); }
+    function fail() { return { ok: false, errors: errors, issues: issues, marks: marks }; }
     for (i = 0; i < 54; i++) if (!state[i]) { var nb = state.filter(function (x) { return !x; }).length; errors.push('还有贴纸未上色（共 ' + nb + ' 块），请先涂完所有格子。'); I('v.unpainted', { n: nb }); return fail(); }
     var centerColors = CENTERS.map(function (c) { return state[c]; });
     var face = {};
@@ -146,8 +146,8 @@
         var c1 = fl[(ori + 1) % 3], c2 = fl[(ori + 2) % 3], c0 = fl[ori];
         j = CORNER_C.findIndex(function (n) { return n[0] === c0 && n[1] === c1 && n[2] === c2; });
       }
-      if (j < 0) { errors.push('位置「' + CORNER_POS_NAME[i] + '」的角块颜色组合（' + CORNER_F[i].map(function (x) { return cname(state[x]); }).join('/') + '）在真实魔方上不存在。'); I('v.cornerBad', { pos: CORNER_POS[i], colors: CORNER_F[i].map(function (x) { return state[x]; }) }); continue; }
-      if (usedC[j] !== undefined) { errors.push('角块 ' + CORNER_C[j].split('').map(function (x) { return cname(centerColors[FACES.indexOf(x)]); }).join('/') + ' 出现了两次。'); I('v.cornerDup', { colors: CORNER_C[j].split('').map(function (x) { return centerColors[FACES.indexOf(x)]; }) }); }
+      if (j < 0) { errors.push('位置「' + CORNER_POS_NAME[i] + '」的角块颜色组合（' + CORNER_F[i].map(function (x) { return cname(state[x]); }).join('/') + '）在真实魔方上不存在。'); I('v.cornerBad', { pos: CORNER_POS[i], colors: CORNER_F[i].map(function (x) { return state[x]; }) }, CORNER_F[i]); continue; }
+      if (usedC[j] !== undefined) { errors.push('角块 ' + CORNER_C[j].split('').map(function (x) { return cname(centerColors[FACES.indexOf(x)]); }).join('/') + ' 出现了两次。'); I('v.cornerDup', { colors: CORNER_C[j].split('').map(function (x) { return centerColors[FACES.indexOf(x)]; }) }, CORNER_F[i].concat(CORNER_F[usedC[j]])); }
       usedC[j] = i; cp.push(j); co.push(ori); twist += ori;
     }
     var ep = [], usedE = {}, flip = 0;
@@ -157,8 +157,8 @@
         if (EDGE_C[e][0] === a && EDGE_C[e][1] === b) { k = e; o = 0; break; }
         if (EDGE_C[e][0] === b && EDGE_C[e][1] === a) { k = e; o = 1; break; }
       }
-      if (k < 0) { errors.push('位置「' + EDGE_POS_NAME[i] + '」的棱块颜色组合（' + EDGE_F[i].map(function (x) { return cname(state[x]); }).join('/') + '）在真实魔方上不存在。'); I('v.edgeBad', { pos: EDGE_POS[i], colors: EDGE_F[i].map(function (x) { return state[x]; }) }); continue; }
-      if (usedE[k] !== undefined) { errors.push('棱块 ' + EDGE_C[k].split('').map(function (x) { return cname(centerColors[FACES.indexOf(x)]); }).join('/') + ' 出现了两次。'); I('v.edgeDup', { colors: EDGE_C[k].split('').map(function (x) { return centerColors[FACES.indexOf(x)]; }) }); }
+      if (k < 0) { errors.push('位置「' + EDGE_POS_NAME[i] + '」的棱块颜色组合（' + EDGE_F[i].map(function (x) { return cname(state[x]); }).join('/') + '）在真实魔方上不存在。'); I('v.edgeBad', { pos: EDGE_POS[i], colors: EDGE_F[i].map(function (x) { return state[x]; }) }, EDGE_F[i]); continue; }
+      if (usedE[k] !== undefined) { errors.push('棱块 ' + EDGE_C[k].split('').map(function (x) { return cname(centerColors[FACES.indexOf(x)]); }).join('/') + ' 出现了两次。'); I('v.edgeDup', { colors: EDGE_C[k].split('').map(function (x) { return centerColors[FACES.indexOf(x)]; }) }, EDGE_F[i].concat(EDGE_F[usedE[k]])); }
       usedE[k] = i; ep.push(k); flip += o;
     }
     if (errors.length) { errors.push('提示：请检查颜色是否涂错，或中心块配色与实物是否一致（对面颜色不能相邻）。'); I('v.hint'); return fail(); }

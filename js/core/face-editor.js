@@ -12,14 +12,14 @@ function FaceEditor(host,P,opts){
  var self=this;
  var head=el('div','face-edit-head');head.append(el('h3','','면별 색상 수정'),el('p','','면을 선택하고, 수정할 칸을 누른 뒤 실제 색상을 선택하세요.'));
  this.tabs=el('div','face-edit-tabs');this.tabs.setAttribute('aria-label','수정할 면');
- this.title=el('h4','face-edit-title');this.board=el('div','face-edit-board');this.status=el('p','face-edit-status');this.status.setAttribute('aria-live','polite');
+ this.title=el('h4','face-edit-title');this.board=el('div','face-edit-board');this.photo=el('div','face-edit-photo');this.photo.hidden=true;this.status=el('p','face-edit-status');this.status.setAttribute('aria-live','polite');
  this.palette=el('div','face-edit-colors');this.palette.setAttribute('aria-label','선택한 칸의 새 색상');
  this.navigation=el('div','face-edit-nav');
  var prev=el('button','btn ghost','← 이전 면'),next=el('button','btn ghost','다음 면 →');prev.type=next.type='button';
  prev.addEventListener('click',()=>self.selectFace(self.index-1));next.addEventListener('click',()=>self.selectFace(self.index+1));
  this.navigation.append(prev,next);this.prev=prev;this.next=next;
  var back=el('button','btn face-edit-back','카메라 촬영으로 돌아가기');back.type='button';back.addEventListener('click',()=>{if(self.opts.onBack)self.opts.onBack(self.index);});
- this.host.append(head,this.tabs,this.title,this.board,this.status,this.palette,this.navigation,back,el('small','face-edit-note','수정한 색상은 즉시 적용되며, 촬영을 이어가도 유지됩니다.'));
+ this.host.append(head,this.tabs,this.title,this.photo,this.board,this.status,this.palette,this.navigation,back,el('small','face-edit-note','수정한 색상은 즉시 적용되며, 촬영을 이어가도 유지됩니다.'));
  this.selectFace(0);
 }
 FaceEditor.prototype.faceLabel=function(p){return p.title||faces[p.face]||p.face;};
@@ -33,7 +33,7 @@ FaceEditor.prototype.render=function(){
  this.plan.forEach(function(f,i){var b=el('button','face-edit-tab');b.type='button';b.dataset.face=f.face;b.setAttribute('aria-pressed',String(i===self.index));var sw=el('i','face-edit-dot');sw.style.background=P.colors[P.solvedState()[f.center]].hex;b.append(sw,el('span','',self.faceLabel(f)));b.addEventListener('click',()=>self.selectFace(i));self.tabs.append(b);});
  this.title.textContent=(this.index+1)+'/'+this.plan.length+' · '+this.faceLabel(p);
  this.prev.disabled=this.index===0;this.next.disabled=this.index===this.plan.length-1;
- this.board.replaceChildren();this.cells={};
+ this.board.replaceChildren();this.cells={};this.photo.replaceChildren();var source=this.opts.getPhoto&&this.opts.getPhoto(this.index);this.photo.hidden=!source;if(source){var pic=el('img');pic.src=source;pic.alt='선택한 면의 촬영 사진';this.photo.append(el('b','','촬영 사진 · 아래 인식 결과와 비교'),pic);}
  function decorate(e,i){var locked=P.stickers[i].locked;e.dataset.sticker=String(i);e.setAttribute('aria-label','조각 '+P.stickers[i].id+' · '+colorName(P,state[i])+(locked?' · 고정 중심':''));
  e.setAttribute('aria-pressed',String(self.selected===i));if(locked){e.classList.add('fixed');e.setAttribute('aria-disabled','true');}
  function choose(){if(locked){self.status.textContent='고정 중심색은 변경하지 않습니다.';return;}self.selected=i;self.updateSelection();}
@@ -47,8 +47,9 @@ FaceEditor.prototype.render=function(){
  }
  this.palette.replaceChildren();
  Object.keys(P.colors).concat(['']).forEach(function(k){var b=el('button','face-edit-color');b.type='button';b.dataset.color=k;var dot=el('i','face-edit-dot');dot.style.background=k?P.colors[k].hex:'transparent';b.append(dot,el('span','',k?colorName(P,k):'지우기'));b.addEventListener('click',function(){if(self.selected==null)return;self.opts.setColor(self.selected,k);self.refresh();});self.palette.append(b);});
- this.updateSelection();
+ this.updateSelection();this.mark(this.marks||[],this.candidates||[]);
 };
+FaceEditor.prototype.mark=function(marks,candidates){this.marks=marks;this.candidates=candidates;var a=new Set(marks),b=new Set(candidates);Object.entries(this.cells).forEach(([i,e])=>{e.classList.toggle('suspect',a.has(+i));e.classList.toggle('candidate',!a.has(+i)&&b.has(+i));});this.tabs.querySelectorAll('button').forEach((e,i)=>{var f=this.plan[i];e.classList.toggle('suspect-face',f.cells.some(j=>a.has(j)));e.classList.toggle('candidate-face',f.cells.some(j=>b.has(j)));});};
 FaceEditor.prototype.updateSelection=function(){
  var self=this,state=this.opts.getState();Object.entries(this.cells).forEach(([i,e])=>{e.classList.toggle('selected',Number(i)===self.selected);e.setAttribute('aria-pressed',String(Number(i)===self.selected));});
  this.palette.querySelectorAll('button').forEach(b=>{b.disabled=self.selected==null;b.classList.toggle('active',self.selected!=null&&b.dataset.color===state[self.selected]);});

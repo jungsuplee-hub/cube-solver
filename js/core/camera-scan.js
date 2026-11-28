@@ -76,7 +76,7 @@
 
   function CameraScan(rootEl, P, opts) {
     this.P = P; this.opts = opts || {}; this.el = rootEl;
-    this.plan = P.cameraPlan; this.step = 0; this.samples = {}; this.done = {};
+    this.plan = P.cameraPlan; this.step = 0; this.samples = {}; this.done = {}; this.photos = {};
     this.gridFrac = 0.72; this.source = null; this.stream = null; this.clip=null; this.timer=null; this.clipUrl=null;
     var q = function (s) { return rootEl.querySelector(s); };
     this.canvas = q('.scan-canvas'); this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
@@ -91,12 +91,12 @@
     this.ui.next.addEventListener('click', function () { self.goto(self.step + 1); });
     this.guide=q('.scan-guide'); this.review=q('.scan-review'); this.timerBtn=q('.btn-timer'); this.clipControls=q('.clip-controls'); this.clipSeek=q('.clip-seek'); this.clipTime=q('.clip-time');
     function editFace(){if(self.opts.onEditFace)self.opts.onEditFace(self.step);}
-    this.review.addEventListener('click',editFace);q('.btn-edit-face').addEventListener('click',editFace);
+    this.review.addEventListener('click',function(){if(self.opts.onReview)self.opts.onReview();else editFace();});q('.btn-edit-face').addEventListener('click',editFace);
     this.timerBtn.addEventListener('click',function(){if(!self.stream)return; if(self.timer){self.cancelTimer();return;} var step=self.step, left=3; self.timerBtn.textContent=left+'…'; self.timer=setInterval(function(){if(self.step!==step||!self.stream){self.cancelTimer();return;} if(--left<=0){self.cancelTimer(); self.capture();}else self.timerBtn.textContent=left+'…';},1000);});
     q('.scan-video-file').addEventListener('change',function(){var f=this.files[0];if(f)self.loadClip(f);this.value='';});
     this.clipSeek.addEventListener('input',function(){if(self.clip){self.clip.pause();self.clip.currentTime=Number(this.value);}});
     q('.clip-play').addEventListener('click',function(){if(self.clip){if(self.clip.paused)self.clip.play().catch(function(){});else self.clip.pause();}});
-    this.ui.reset.addEventListener('click', function () { self.samples = {}; self.done = {}; if(self.opts.onReset)self.opts.onReset(); self.review.hidden=true; self.goto(0); self.msg('scan.msg.cleared'); });
+    this.ui.reset.addEventListener('click', function () { self.samples = {}; self.done = {}; self.photos = {}; if(self.opts.onReset)self.opts.onReset(); self.review.hidden=true; self.goto(0); self.msg('scan.msg.cleared'); });
     this.renderSteps(); this.goto(0); this.draw();
     if (I) this._offI18n = I.onChange(function () { self.renderSteps(); self.draw(); });
   }
@@ -257,6 +257,7 @@
     // 重新画一次干净的源图（不含叠加层）再采样
     var src = this.source, ctx = this.ctx, w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight, m = Math.min(w, h);
     ctx.drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S);
+    var thumb=document.createElement('canvas');thumb.width=320;thumb.height=320;thumb.getContext('2d').drawImage(this.canvas,0,0,320,320);this.photos[this.step]=thumb.toDataURL('image/jpeg',.82);
     var rgb = s.poly ? this.samplePoly(s).map(function(x){return x.rgb;}) : sampleGrid(ctx, x0, x0, size, s.grid), self = this;
     s.cells.forEach(function (si, k) { self.samples[si] = rgb[k]; });
     this.done[this.step] = true;
@@ -267,7 +268,7 @@
     if (this.allDone()) this.msg('scan.msg.allDoneN',false,{total:total}); else this.msg('scan.msg.recognized', false, function () { return { title: s.title, done: nDone, total: total }; });
     if (this.source !== this.video && this.source !== this.clip) { this.source = null; this.ui.shot.disabled = true; bindText(this.ui.shot, 'scan.capture'); }
     var nxt = this.plan.findIndex(function (_, i) { return !self.done[i]; });
-    this.goto(nxt >= 0 ? nxt : this.step); if(this.allDone() && this.stream)this.stopCamera();
+    this.goto(nxt >= 0 ? nxt : this.step); if(this.allDone() && this.stream)this.stopCamera(); if(this.allDone() && this.opts.onComplete)this.opts.onComplete();
     return result;
   };
   CameraScan.prototype.destroy = function () { this.stopCamera(); this.closeClip(); if(this._guideRAF)cancelAnimationFrame(this._guideRAF); this.destroyed = true; if (this._offI18n) this._offI18n(); };

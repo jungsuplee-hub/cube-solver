@@ -7,7 +7,7 @@
 <title>큐브 도우미</title>
 <meta name="description" content="카메라로 큐브를 찍고 3D 풀이를 따라 하세요.">
 <meta name="theme-color" content="#FBF9F5">
-<link rel="stylesheet" href="css/style.css?v=face7">
+<link rel="stylesheet" href="css/style.css?v=flow8">
 <script src="isolation.js"></script>
 </head>
 <body>
@@ -32,10 +32,12 @@
 <!--/seo:noscript-->
 
 <main>
-<section class="quick-intro"><small>CUBE GUIDE</small><h2>큐브를 쉽게 완성해 보세요</h2><p>① 종류 선택 → ② 촬영 또는 색상 입력 → ③ 풀이 계산 → ④ 3D 화면 따라 돌리기</p><button type="button" class="btn primary" id="quickScan">카메라 / 사진 / 동영상</button> <button type="button" class="btn" id="quickPaint">직접 색상 입력</button><a class="btn gear-link" href="gear.html">⚙ 기어 큐브 풀기</a><details><summary>지원하는 큐브</summary><p>정육면체 2×2~15×15: 카메라·사진·동영상 장면 선택·수동 입력. 피라밍크스·스큐브·메가밍크스: 전용 모양 가이드 카메라/사진/영상 인식(베타)과 풀이. 기어 큐브: 전용 수동 풀이 도우미. 스퀘어-1·미러·고스트·클락: 아직 미지원.</p></details></section>
+<section class="quick-intro workflow" id="workflow"><small>CUBE GUIDE</small><h2>큐브 도우미</h2><nav class="workflow-steps" aria-label="진행 단계">
+<button type="button" data-step="1"><b>1</b><span>큐브 선택</span></button><button type="button" data-step="2"><b>2</b><span>촬영</span></button><button type="button" data-step="3"><b>3</b><span>검증·수정</span></button><button type="button" data-step="4"><b>4</b><span>풀기</span></button><button type="button" data-step="5"><b>5</b><span>따라 돌리기</span></button>
+</nav><div id="workflowPicker"><h3>1. 어떤 큐브인가요?</h3><p>큐브 종류를 선택하고 촬영을 시작하세요.</p><label for="workflowPuzzle">큐브 종류</label><select id="workflowPuzzle"></select><button type="button" class="btn primary" id="quickScan">선택 완료 · 촬영 시작 →</button><button type="button" class="btn" id="quickPaint">사진 없이 직접 입력</button><a class="btn gear-link" href="gear.html">⚙ 기어 큐브 (수동)</a><details><summary>지원 범위</summary><p>2×2~15×15, 피라밍크스, 스큐브, 메가밍크스: 촬영·색상 수정·풀이. 기어 큐브는 별도 수동 방식. 스퀘어-1·미러·고스트·클락은 미지원.</p></details></div><div id="workflowContext" hidden><h3 id="workflowTitle"></h3><p id="workflowHint"></p></div><button type="button" class="workflow-advanced" id="workflowAdvanced">기존 전체 기능 화면</button></section>
   <!-- 舞台：左 3D / 右 图（始终 LTR） -->
   <section class="card stage" data-i18n-aria="stage.aria">
-    <div class="mode-switch" role="tablist" data-i18n-aria="mode.aria">
+    <div class="workflow-play-actions"><button type="button" class="btn ghost" id="playerBack">← 색상 검증</button><button type="button" class="btn ghost" id="workflowRestart">새 큐브 선택</button></div><div class="mode-switch" role="tablist" data-i18n-aria="mode.aria">
       <button type="button" role="tab" class="mode-btn active" data-mode="solve" aria-selected="true" data-i18n="mode.solve">Solve</button>
       <button type="button" role="tab" class="mode-btn" data-mode="play" aria-selected="false" data-i18n="mode.play">Free play</button>
     </div>
@@ -123,7 +125,7 @@
           <span class="counter" id="counter">0 / 0</span>
         </div>
       </div>
-      <div class="moves" id="moves" dir="ltr" data-i18n-aria="player.movesAria"></div>
+      <div class="workflow-single-turn"><button type="button" class="btn" id="workflowPrev">← 이전 회전</button><button type="button" class="btn primary" id="workflowNext">다음 회전 →</button></div><div id="workflowSolution"></div><div class="moves" id="moves" dir="ltr" data-i18n-aria="player.movesAria"></div>
     </div>
   </section>
 
@@ -137,8 +139,8 @@
       </div>
 
       <div class="tabpane active" data-pane="paint">
-        <p class="hint" id="paintHint"></p>
-        <section id="faceEditor" class="face-editor" aria-label="면별 색상 수정"></section>
+        <div id="reviewSummary" class="review-summary" aria-live="polite"></div><p class="hint" id="paintHint"></p>
+        <section id="faceEditor" class="face-editor" aria-label="면별 색상 수정"></section><div class="workflow-review-actions"><button type="button" class="btn" id="reviewBack">← 촬영으로 돌아가기</button><button type="button" class="btn primary" id="reviewNext">검증 완료 · 풀기 단계 →</button></div>
         <details class="full-net" id="fullNet"><summary>전체 전개도로 색상 수정</summary><div class="palette" id="palette"></div>
         <div id="net" dir="ltr"></div></details>
         <div class="row">
@@ -163,7 +165,7 @@
           </div>
         </div>
         <p class="scan-warn" hidden></p>
-        <p class="scan-msg" aria-live="polite"></p><button type="button" class="btn primary scan-review" hidden>인식한 색상 확인하기</button>
+        <p class="scan-msg" aria-live="polite"></p><button type="button" class="btn primary scan-review" hidden>촬영 완료 · 검증 및 색상 수정 →</button><button type="button" class="btn ghost" id="reviewPartial">현재 입력으로 검증 및 수정</button>
         <p class="hint" data-i18n="scan.hint">Results are filled into the “Paint” net as you go. When you are done, switch over to check them and fix any mistakes. The small dots on the image are a live preview of the recognized colors.</p>
       </div>
 
@@ -177,7 +179,7 @@
 
     <!-- 求解 -->
     <section class="card solve-card" data-i18n-aria="solve.title">
-      <h2 data-i18n="solve.title">Solve</h2>
+      <h2 data-i18n="solve.title">Solve</h2><p class="workflow-solve-note">검증한 색상으로 풀이 순서를 계산합니다. 아래 버튼을 누르세요.</p><button type="button" class="btn ghost" id="solveBack">← 색상 검증으로 돌아가기</button>
       <label class="field"><span data-i18n="solve.solver">Solver</span>
         <select id="solverSelect"></select>
       </label>
@@ -210,11 +212,11 @@
 <!--seo:scripts-->
 <script defer src="js/i18n/i18n.js?v=873539e8"></script>
 <script defer src="js/seo-routes.js?v=625d7e97"></script>
-<script defer src="js/i18n/ko.js?v=poly2"></script>
+<script defer src="js/i18n/ko.js?v=flow8"></script>
 <script defer src="js/i18n/en.js?v=poly2"></script>
 <script defer src="js/core/registry.js?v=guide5"></script>
 <script defer src="puzzles/nxn/nxn-model.js?v=d563c745"></script>
-<script defer src="puzzles/cube3/model.js?v=35e89d39"></script>
+<script defer src="puzzles/cube3/model.js?v=flow8"></script>
 <script defer src="puzzles/cube3/cube3.js?v=cbc839ed"></script>
 <script defer src="vendor/three.min.js?v=bdbf28d3"></script>
 <script defer src="js/core/graph-view.js?v=dcafb229"></script>
@@ -225,8 +227,8 @@
 <script defer src="js/core/net-editor.js?v=4c3c3fa1"></script>
 <script defer src="js/topbar.js?v=gear3"></script>
 <script defer src="js/core/poly-camera.js?v=6"></script>
-<script defer src="js/core/face-editor.js?v=1"></script>
-<script defer src="js/app.js?v=face7"></script>
+<script defer src="js/core/face-editor.js?v=2"></script>
+<script defer src="js/app.js?v=flow8"></script>
 
 
 <!--/seo:scripts-->

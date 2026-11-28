@@ -11,7 +11,7 @@
   var lazy = {
     share: function () { return CL.loadScript('js/core/share-code.js'); },
     audio: function () { return CL.loadScript('js/core/audio.js'); },
-    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=6').then(function(){return CL.loadScript('js/core/camera-scan.js?v=face7');}); }); }
+    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=6').then(function(){return CL.loadScript('js/core/camera-scan.js?v=flow8');}); }); }
   };
   var SHARE_RE = /(^#|&)s=/;
   // shared position (#p=cube4&s=…, js/core/share-code.js): the fragment's puzzle wins, the position is applied after boot
@@ -88,7 +88,7 @@
   })();
   // 当前谜题上下文
   var P, graph, view, player, editor, scan, holds, hold, editorState, lastScramble = null, solution = null, solMeta = null;
-  var faceEditor=null, manualEdits={};
+  var faceEditor=null, manualEdits={}, flowStep=1, flowMax=1, flowAdvanced=false, flowValid=false;
   var solverCache = {}, speedTouched = false, mode = 'solve';
   var scanTemplate = $('scan').cloneNode(true);
   var NO_SCAN = { destroy: function () {}, stopCamera: function () {}, stream: null };
@@ -112,7 +112,7 @@
     if (active) cancelSolve();   // 换谜题：终止进行中的求解
     unmount();
     P = CL.getPuzzle(id);
-    manualEdits={}; faceEditor=null;
+    manualEdits={}; faceEditor=null; flowValid=false;
     if(P.twisty && !P.cameraPlan && CL.polyCameraPlan) P.cameraPlan=CL.polyCameraPlan(P);
     document.body.dataset.puzzle = id; document.body.dataset.solverReady = '';
     TB.setPuzzle(id);
@@ -135,7 +135,7 @@
     view.setAutoRotate($('autoRotate').checked);
     editor = new CL.NetEditor($('net'), $('palette'), P, { onChange: onEdit, onPaint: function (i, c) { audio.paint(Math.max(0, Object.keys(P.colors).indexOf(c))); } });
     // 没有扫描计划的谜题（金字塔 / 斜转）：隐藏「摄像头 / 照片」选项卡
-    faceEditor=new CL.FaceEditor($('faceEditor'),P,{getState:function(){return editor.getState();},setColor:function(i,c){var st=editor.getState();st[i]=c;editor.setState(st);},onBack:function(i){document.querySelector('.tab[data-tab="scan"]').click();startScan().then(function(sc){if(sc&&sc.goto)sc.goto(i);});}});
+    faceEditor=new CL.FaceEditor($('faceEditor'),P,{getState:function(){return editor.getState();},getPhoto:function(i){return scan&&scan.photos&&scan.photos[i];},setColor:function(i,c){var st=editor.getState();st[i]=c;editor.setState(st);},onBack:function(i){goFlow(2);startScan().then(function(sc){if(sc&&sc.goto)sc.goto(i);});}});
     $('fullNet').open=!P.cameraPlan;
     syncSchemeUI(); if (lettersCb && lettersCb.checked) { document.body.classList.add('letters-on'); if (view.setLetters) view.setLetters(true); }
     var scanTab = document.querySelector('.tab[data-tab="scan"]');
@@ -160,6 +160,7 @@
     $('formula').value = ''; $('formulaMsg').textContent = '';
     prepareSolver();
     if (/[?&]start=solved/.test(location.search)) showInput(); else $('btnClear').click();
+    $('workflowPuzzle').value=id; if(!flowAdvanced){flowMax=1;goFlow(1,false);}
   }
 
   // ---------------------------------------------------------------- 握法：3D 朝向 + 解法记号（内部始终是 WCA 白顶绿前）
@@ -187,8 +188,10 @@
   }
 
   // ---------------------------------------------------------------- 编辑器
-  function onEdit(s) { if(scan!==NO_SCAN && scan && editorState) s.forEach(function(c,i){if(c!==editorState[i])manualEdits[i]=c;}); editorState = s; lastScramble = null; if(faceEditor)faceEditor.refresh(); showInput(); }
+  function onEdit(s) { if(editorState) s.forEach(function(c,i){if(c!==editorState[i])manualEdits[i]=c;}); editorState = s; lastScramble = null; if(faceEditor)faceEditor.refresh(); showInput(); }
   function showInput() {
+    if(active)cancelSolve();
+    if(flowStep===5&&!flowAdvanced){flowMax=3;goFlow(3,false);}
     solution = null; solMeta = null; $('solutionBox').hidden = true;
     player.load({ start: editorState, moves: [] });
     validateNow(false);
@@ -220,6 +223,7 @@
       var more = uniq.length > 8 ? uniq.length - 8 : 0;
       box.innerHTML = '<b>' + esc(t(loud ? 'valid.cantSolve' : 'valid.problems')) + '</b><ul>' + uniq.slice(0, 8).map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + (more ? '<li>' + esc(t('valid.more', { n: more })) + '</li>' : '') + '</ul>';
     }
+    updateReview(v);
     return v;
   }
   function showSolveError(e) { lastErr = e; var box = $('validation'); box.className = 'status bad'; box.textContent = errText(e); }
@@ -300,7 +304,8 @@
   $('btnCancelSolve').addEventListener('click', cancelSolve);
   function solve() {
     var v = validateNow(true);
-    if (!v.ok) { return Promise.resolve(null); }
+    if (!v.ok) { if(!flowAdvanced)goFlow(3); return Promise.resolve(null); }
+    if(!flowAdvanced)goFlow(4,false);
     var btn = $('btnSolve'); btn.disabled = true; btn.classList.add('loading');
     var def = curSolverDef(), pid = P.id, seq = ++solveSeq;
     var start = editorState.slice(), client = getSolver(def);
@@ -328,7 +333,7 @@
       });
       autoSpeed(n);
       player.load({ start: start, moves: solution, phases: solution.map(function () { return 'solve'; }) });
-      document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if(!flowAdvanced){flowMax=5;goFlow(5);}else document.querySelector('.stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return solution;
     }).catch(function (e) {
       if (P.id !== pid || seq !== solveSeq) return;
@@ -388,8 +393,10 @@
     return lazy.scan().then(function () {
       if (P !== myP || scan !== NO_SCAN) return scan;
       scan = new CL.CameraScan($('scan'), P, {
-        onEditFace: function(i){document.querySelector('.tab[data-tab="paint"]').click();if(faceEditor){faceEditor.selectFace(i);$('faceEditor').scrollIntoView({behavior:'smooth',block:'start'});}},
-        onReset: function(){manualEdits={};},
+        onEditFace: function(i){goFlow(3);if(faceEditor){faceEditor.selectFace(i);$('faceEditor').scrollIntoView({behavior:'smooth',block:'start'});}},
+        onReview:function(){goFlow(3);},
+        onComplete:function(){if(!flowAdvanced&&flowStep===2)goFlow(3);},
+        onReset: function(){manualEdits={}; var blank=P.solvedState().map(function(c,i){return P.stickers[i].locked?c:'';});setEditor(blank);},
         onResult: function (res, allDone) {
           audio.capture(allDone);
           var s = editor.getState();
@@ -406,7 +413,7 @@
       document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('active', x === tb); });
       document.querySelectorAll('.tabpane').forEach(function (p) { p.classList.toggle('active', p.dataset.pane === tb.dataset.tab); });
       if (tb.dataset.tab === 'scan') startScan();
-      else {if (scan.stream) scan.stopCamera(); if(tb.dataset.tab==='paint'&&faceEditor)faceEditor.refresh();}
+      else {if (scan.stream) scan.stopCamera(); if(tb.dataset.tab==='paint'&&faceEditor)faceEditor.render();}
     });
     // warm the scan module as soon as the visitor heads for the tab
     if (tb.dataset.tab === 'scan') ['pointerenter', 'focus', 'touchstart'].forEach(function (ev) { tb.addEventListener(ev, function () { lazy.scan().catch(function () {}); }, { passive: true }); });
@@ -449,6 +456,7 @@
     tl.value = k;
     tl.style.setProperty('--p', n ? (k / n * 100) + '%' : '0%');
     $('counter').textContent = nf(k) + ' / ' + nf(n);
+    $('workflowPrev').disabled=k===0; $('workflowNext').disabled=k>=n; $('workflowNext').textContent=k>=n?(n?'모든 회전 완료':'이미 완성된 상태'):'다음 회전 '+(k+1)+' / '+n+' →';
     // 只更新变化的按钮（1000+ 步时逐个刷新太慢）
     var kids = movesEl.children;
     if (lastK < 0) { for (var i = 0; i < kids.length; i++) { kids[i].classList.toggle('cur', i === k - 1); kids[i].classList.toggle('past', i < k - 1); } }
@@ -808,9 +816,73 @@
   mount = function (id) { mount0(id); player.on(playerHook); lastTl = null; player._emit(); if (mode === 'play') enterPlay(); };
   if (/[?&]mode=play/.test(location.search)) { mode = 'play'; syncModeUI(); }
   mount(first);
-  function quickInput(tab) { var el=document.querySelector('.tab[data-tab="'+tab+'"]'); if(el && el.hidden) el=document.querySelector('.tab[data-tab="paint"]'); if(el){el.click(); document.querySelector('.input-card').scrollIntoView({behavior:'smooth',block:'start'});} }
-  $('quickScan').addEventListener('click',function(){quickInput('scan');}); $('quickPaint').addEventListener('click',function(){quickInput('paint');});
-  if (share0) applyShare(share0);
+  function quickInput(tab) { var el=document.querySelector('.tab[data-tab="'+tab+'"]'); if(el && el.hidden) el=document.querySelector('.tab[data-tab="paint"]'); if(el)el.click(); }
+  function flowNav(){
+    document.body.dataset.workflow=flowAdvanced?'advanced':String(flowStep);
+    document.querySelectorAll('.workflow-steps button').forEach(function(b){var k=+b.dataset.step;b.disabled=k>flowMax||(k===4&&!flowValid)||(k===5&&!solution);b.classList.toggle('done',k<flowStep);if(k===flowStep)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+    $('workflowPicker').hidden=!flowAdvanced&&flowStep!==1;
+    $('workflowContext').hidden=flowAdvanced||flowStep===1;
+    var headings=['','큐브 선택','2. 돌리는 방향을 따라 촬영','3. 촬영 결과 검증 및 색상 수정','4. 큐브 풀기','5. 한 번씩 돌려서 완성'];
+    var hints=['','','그림과 같은 방향으로 전체 큐브를 돌리고 한 면씩 찍으세요.','촬영 사진과 인식 색을 비교하세요. 검증을 통과하면 다음 단계로 이동합니다.','검증된 색상으로 풀이를 계산합니다.','화면의 회전 방향을 확인하고 실제 큐브를 돌린 뒤 다음 회전으로 이동하세요.'];
+    $('workflowTitle').textContent=headings[flowStep]||'';$('workflowHint').textContent=hints[flowStep]||'';
+    $('workflowAdvanced').textContent=flowAdvanced?'단계별 안내로 돌아가기':'기존 전체 기능 화면';
+    $('reviewNext').disabled=!flowValid;
+  }
+  function goFlow(step,scroll){
+    if(!P)return;
+    if(step===4&&!flowValid)step=3;
+    if(step===5&&!solution)step=3;
+    if(step!==4&&active&&flowStep===4)cancelSolve();
+    if(flowAdvanced){if(step===2)quickInput('scan');else if(step===3)quickInput('paint');return;}
+    if(mode==='play')setMode('solve');
+    flowStep=step;flowMax=Math.max(flowMax,step);flowNav();
+    if(step===2)quickInput('scan');
+    else if(step===3){quickInput('paint');if(faceEditor)faceEditor.render();validateNow(false);}
+    else if(scan&&scan.stream)scan.stopCamera();
+    if(step!==5&&player)player.pause();
+    // Keep the single original solution node and move it into the playback stage only when needed.
+    var target=step===5?$('workflowSolution'):$('solverStatus').parentNode;
+    if($('solutionBox').parentNode!==target){if(step===5)target.append($('solutionBox'));else target.insertBefore($('solutionBox'),target.querySelector('.notation'));}
+    if(step===5&&view){$('autoRotate').checked=false;view.setAutoRotate(false);view._resize();player._emit();}
+    if(scroll!==false){var dest=step===1?$('workflow'):step===5?document.querySelector('.stage'):step===4?document.querySelector('.solve-card'):document.querySelector('.input-card');dest.scrollIntoView({behavior:'smooth',block:'start'});}
+  }
+  function updateReview(v){
+    if(!P||!editorState)return;
+    flowValid=!!v.ok;
+    if(!flowValid&&flowMax>3)flowMax=3;
+    var box=$('reviewSummary'),counts={},expected={},missing=[],marks=Array.from(new Set(v.marks||[])),candidates=[],over=[];
+    P.solvedState().forEach(c=>expected[c]=(expected[c]||0)+1);
+    editorState.forEach((c,i)=>{if(c)counts[c]=(counts[c]||0)+1;else missing.push(i);});
+    Object.keys(expected).forEach(k=>{if((counts[k]||0)>expected[k])over.push(k);});
+    editorState.forEach((c,i)=>{if(!P.stickers[i].locked&&over.includes(c))candidates.push(i);});
+    marks=Array.from(new Set(marks.concat(missing)));
+    if(faceEditor)faceEditor.mark(marks,candidates);
+    box.replaceChildren();box.classList.toggle('review-ok',flowValid);
+    var headline=document.createElement('h3');headline.textContent=flowValid?'✓ 검증 통과':'색상 및 조각 검증';box.append(headline);
+    var report=document.createElement('p');var captured=scan&&scan.done?Object.keys(scan.done).length:0;
+    report.textContent=(captured?'촬영 '+captured+'/'+P.cameraPlan.length+'면 · ':'')+(editorState.length-missing.length)+'/'+editorState.length+'칸 입력'+(flowValid?' · 풀이 가능':'');box.append(report);
+    var palette=document.createElement('div');palette.className='review-counts';
+    Object.keys(expected).forEach(function(k){var count=counts[k]||0,chip=document.createElement('span'),dot=document.createElement('i');dot.style.background=P.colors[k].hex;chip.className=count===expected[k]?'match':count>expected[k]?'over':'under';chip.append(dot,document.createTextNode(t('color.'+CL.phys(P,k))+' '+count+'/'+expected[k]));chip.title=t('color.'+CL.phys(P,k))+' '+count+'/'+expected[k];palette.append(chip);});box.append(palette);
+    if(!v.ok){
+      var list=document.createElement('ul');var msgs=(v.issues||[]).map(issueText);Array.from(new Set(msgs.length?msgs:v.errors||[])).slice(0,12).forEach(function(m){var li=document.createElement('li');li.textContent=m;list.append(li);});box.append(list);
+      var note=document.createElement('p');note.className='review-legend';note.textContent=marks.length||candidates.length?'빨간 테두리: 미입력 또는 문제가 있는 조각 · 주황 테두리: 초과 색상 확인 후보(오류 위치 확정 아님)':'오류의 정확한 칸을 특정할 수 없습니다. 촬영 방향과 인접한 조각의 색 조합을 비교하세요.';box.append(note);
+      var links=document.createElement('div');links.className='review-links';(P.cameraPlan||[]).forEach(function(f,i){if(!f.cells.some(j=>marks.includes(j)||candidates.includes(j)))return;var b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent=f.title+' 확인';b.onclick=function(){faceEditor.selectFace(i);$('faceEditor').scrollIntoView({behavior:'smooth',block:'start'});};links.append(b);});box.append(links);
+    }else {var note=document.createElement('p');note.textContent='모델 검증을 통과했습니다. 실제 큐브와 색상이 같은지 확인하고 다음 단계로 이동하세요.';box.append(note);}
+    flowNav();
+  }
+  // Puzzle picker is available before the first confirmation.
+  CL.puzzleMeta().forEach(function(m){var label=m.id==='pyraminx'?'피라밍크스':m.id==='skewb'?'스큐브':m.id==='megaminx'?'메가밍크스':m.short+' 큐브';$('workflowPuzzle').add(new Option(label,m.id));});
+  $('workflowPuzzle').value=P.id;
+  function pickAndGo(step){var id=$('workflowPuzzle').value;var promise=id===P.id?Promise.resolve():switchPuzzle(id);promise.then(function(){if(P.id===id){flowMax=Math.max(2,flowMax);goFlow(step);}});}
+  $('quickScan').addEventListener('click',function(){pickAndGo(2);});$('quickPaint').addEventListener('click',function(){pickAndGo(3);});
+  document.querySelectorAll('.workflow-steps button').forEach(function(b){b.addEventListener('click',function(){goFlow(+b.dataset.step);});});
+  $('reviewPartial').addEventListener('click',function(){goFlow(3);});$('reviewBack').addEventListener('click',function(){goFlow(2);});$('reviewNext').addEventListener('click',function(){if(validateNow(true).ok)goFlow(4);});
+  $('solveBack').addEventListener('click',function(){goFlow(3);});$('playerBack').addEventListener('click',function(){goFlow(3);});
+  $('workflowRestart').addEventListener('click',function(){mount(P.id);goFlow(1);});
+  $('workflowPrev').addEventListener('click',function(){player.pause();player.prev();});$('workflowNext').addEventListener('click',function(){player.pause();player.next();});
+  $('workflowAdvanced').addEventListener('click',function(){flowAdvanced=!flowAdvanced;if(!flowAdvanced)goFlow(solution?5:1);else {flowNav();if($('solutionBox').parentNode!==$('solverStatus').parentNode)$('solverStatus').parentNode.insertBefore($('solutionBox'),$('solverStatus').parentNode.querySelector('.notation'));}});
+  if(mode==='play'){flowAdvanced=true;flowNav();}else goFlow(1,false);
+  if (share0) {flowAdvanced=true;flowNav();applyShare(share0);}
   else if (location.hash && SHARE_RE.test(location.hash)) { clearHash(); TB.toast(t('share.bad')); }
   // 离线支持：dist 构建给 <html> 加 data-sw，本地源码服务器不注册 Service Worker
   if ('serviceWorker' in navigator && document.documentElement.hasAttribute('data-sw')) {
