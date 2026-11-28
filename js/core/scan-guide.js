@@ -66,7 +66,7 @@ CL.renderScanGuide=function(scan){
  var ref=!P.twisty && P.n%2!==0; var top=topOf(s);
  var wrap=scan.guide;wrap.replaceChildren();wrap.classList.add('guide-rich');
  if(scan._guideRAF)cancelAnimationFrame(scan._guideRAF);
- var headline=element('div','guide-headline'), h=element('strong','','STEP '+(step+1)+' / '+plan.length+' · '+(P.id==='pyraminx'?s.title:faceName(s.face))+' 촬영'), counter=element('span','guide-count',Object.keys(scan.done).length+'/'+plan.length+' 완료');headline.append(h,counter);wrap.append(headline);
+ var headline=element('div','guide-headline'), h=element('strong','','STEP '+(step+1)+' / '+plan.length+' · '+(P.id==='pyraminx'||P.id==='megaminx'?s.title:faceName(s.face))+' 촬영'), counter=element('span','guide-count',Object.keys(scan.done).length+'/'+plan.length+' 완료');headline.append(h,counter);wrap.append(headline);
  var progress=element('div','guide-progress');for(var j=0;j<plan.length;j++){var dot=element('span',scan.done[j]?'done':j===step?'current':'');progress.append(dot);}wrap.append(progress);
  var instruction;
  if(P.id==='pyraminx')instruction=s.instruction;

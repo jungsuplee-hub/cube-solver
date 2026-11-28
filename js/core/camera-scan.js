@@ -247,7 +247,7 @@
     samples.forEach(function(p){ctx.beginPath();p.pts.forEach(function(q,i){i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});ctx.closePath();ctx.stroke();});
     ctx.shadowBlur=0;
     if(preview)samples.forEach(function(p){ctx.beginPath();ctx.arc(p.x,p.y,8,0,Math.PI*2);ctx.fillStyle=self.P.colors[preview[p.si]].hex;ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();});
-    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+(this.P.id==='pyraminx'?(plan.face==='D'?' · ▼ 꼭짓점 아래':' · ▲ 꼭짓점 위'):' · ↑ '+plan.top),S/2,20,S-20);
+    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+(this.P.id==='pyraminx'?(plan.face==='D'?' · ▼ 꼭짓점 아래':' · ▲ 꼭짓점 위'):' · 위쪽 '+(plan.topColor||plan.top)),S/2,20,S-20);
   };
   CameraScan.prototype.capture = function () {
     this.cancelTimer(); if(this.clip && this.source===this.clip)this.clip.pause(); if (!this.source || !(this.source.videoWidth || this.source.naturalWidth) || (this.clip && this.clip.seeking)) { this.msg('scan.msg.needSource', true); return null; }

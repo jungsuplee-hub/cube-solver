@@ -11,7 +11,7 @@
   var lazy = {
     share: function () { return CL.loadScript('js/core/share-code.js'); },
     audio: function () { return CL.loadScript('js/core/audio.js'); },
-    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=5').then(function(){return CL.loadScript('js/core/camera-scan.js?v=guide5');}); }); }
+    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=6').then(function(){return CL.loadScript('js/core/camera-scan.js?v=guide6');}); }); }
   };
   var SHARE_RE = /(^#|&)s=/;
   // shared position (#p=cube4&s=…, js/core/share-code.js): the fragment's puzzle wins, the position is applied after boot
