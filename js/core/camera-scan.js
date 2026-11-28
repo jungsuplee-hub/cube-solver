@@ -77,7 +77,7 @@
   function CameraScan(rootEl, P, opts) {
     this.P = P; this.opts = opts || {}; this.el = rootEl;
     this.plan = P.cameraPlan; this.step = 0; this.samples = {}; this.done = {}; this.photos = {}; this.confirmedRefs={}; this.pendingConfirm=null;
-    this.gridFrac = 0.72; this.tracking=true; this.trackResult=null; this.trackAt=0; this.trackTemplates={}; this.trackPrior=null; this.trackMotion=false; this.source = null; this.stream = null; this.clip=null; this.timer=null; this.clipUrl=null;
+    this.gridFrac = 0.72; this.tracking=false; this.trackResult=null; this.trackAt=0; this.trackTemplates={}; this.trackPrior=null; this.trackMotion=false; this.source = null; this.stream = null; this.clip=null; this.timer=null; this.clipUrl=null;
     var q = function (s) { return rootEl.querySelector(s); };
     this.canvas = q('.scan-canvas'); this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true; this.video.setAttribute('playsinline', '');
@@ -88,7 +88,7 @@
     q('.scan-confirm-cancel').addEventListener('click',function(){self.cancelConfirm();self.draw();});
     q('.scan-confirm-save').addEventListener('click',function(){self.saveConfirm();});
     this.confirmDialog.addEventListener('cancel',function(e){e.preventDefault();self.cancelConfirm();self.draw();});
-    this.quality=q('.scan-quality');this.autoFit=q('.scan-auto-fit');this.autoFit.checked=true;this.autoFit.addEventListener('change',function(){self.tracking=self.autoFit.checked;self.trackAt=0;self.trackPrior=null;self.draw();});
+    this.quality=q('.scan-quality');this.ui.grid.value=String(Math.round(this.gridFrac*100));
     this.ui.cam.addEventListener('click', function () { self.stream ? self.stopCamera() : self.startCamera(); });
     this.ui.shot.addEventListener('click', function () { self.capture(); });
     this.ui.file.addEventListener('change', function () { var f = self.ui.file.files[0]; if (f) self.loadPhoto(f); self.ui.file.value = ''; });
@@ -197,10 +197,10 @@
       img.src = url;
     });
   };
-  var qualityMessages={empty:'카메라를 켜고 큐브 한 면을 보여 주세요.',notfound:'면을 찾는 중 · 조각 경계가 보이도록 정면에서 비춰 주세요.',dark:'너무 어둡습니다 · 밝은 곳에서 다시 비춰 주세요.',far:'큐브가 작게 보입니다 · 조금 더 가까이 대세요.',near:'큐브가 너무 큽니다 · 조금 멀리 이동하세요.',tilt:'기울기가 큽니다 · 면을 정면으로 맞춰 주세요.',glare:'빛 반사 또는 불균일한 색이 보입니다 · 각도나 조명을 조정하세요.',center:'예상 중심색과 다릅니다 · 촬영할 면을 다시 확인하세요.',motion:'큐브가 움직이고 있습니다 · 잠시 고정해 주세요.',ready:'면 인식 완료 · 촬영해도 좋습니다.',manual:'수동 격자 · 조각과 격자를 직접 맞추세요.',large:'고차 큐브 · 수동 격자에 조각을 맞추세요.'};
+  var qualityMessages={empty:'카메라를 켜고 큐브 한 면을 보여 주세요.',notfound:'면을 찾는 중 · 조각 경계가 보이도록 정면에서 비춰 주세요.',dark:'너무 어둡습니다 · 밝은 곳에서 다시 비춰 주세요.',far:'큐브가 작게 보입니다 · 조금 더 가까이 대세요.',near:'큐브가 너무 큽니다 · 조금 멀리 이동하세요.',tilt:'기울기가 큽니다 · 면을 정면으로 맞춰 주세요.',glare:'빛 반사 또는 불균일한 색이 보입니다 · 각도나 조명을 조정하세요.',center:'예상 중심색과 다릅니다 · 촬영할 면을 다시 확인하세요.',motion:'큐브가 움직이고 있습니다 · 잠시 고정해 주세요.',ready:'면 인식 완료 · 촬영해도 좋습니다.',manual:'고정 격자 · 큐브를 칸에 맞춰 촬영하세요.',large:'고정 격자 · 큐브를 칸에 맞춰 촬영하세요.'};
   var centerNames={W:'흰색',Y:'노란색',G:'초록색',B:'파란색',R:'빨간색',O:'주황색',P:'보라색',K:'분홍색',A:'연두색',C:'하늘색',E:'크림색',S:'회색'};
   // Use the exact same independent center reading for the label, preview and capture gate.
-  CameraScan.prototype.status=function(reason){if(!this.quality)return;var msg=qualityMessages[reason]||qualityMessages.notfound,c=this.centerReading;if(reason==='center'&&c)msg='촬영 불가 · '+c.expectedName+' 면 / 현재 '+c.actualName;else if(reason==='centerUnclear'&&c)msg='중심색 확인 불가 · '+c.expectedName+' 중심을 선명하게 보여 주세요.';else if(['ready','manual','large'].includes(reason)&&c)msg='중심 '+c.expectedName+' 확인 · 촬영 가능';if(this.quality.dataset.state===reason&&this.quality.textContent===msg)return;this.quality.dataset.state=reason;this.quality.textContent=msg;};
+  CameraScan.prototype.status=function(reason){if(!this.quality)return;var msg=qualityMessages[reason]||qualityMessages.notfound,c=this.centerReading;if(reason==='center'&&c)msg='촬영 불가 · '+c.expectedName+' 면 / 현재 '+c.actualName;else if(reason==='centerUnclear'&&c)msg='중심색 확인 불가 · '+c.expectedName+' 중심을 선명하게 보여 주세요.';else if(['ready','manual','large'].includes(reason)&&c)msg='중심 '+c.expectedName+' 확인 · 칸에 맞춰 촬영';if(this.quality.dataset.state===reason&&this.quality.textContent===msg)return;this.quality.dataset.state=reason;this.quality.textContent=msg;};
   function fixedCenter(P,plan){return (/^cube\d+$/.test(P.id)&&P.stickers[plan.center]&&P.stickers[plan.center].locked)||P.id==='megaminx';}
   function readCenter(P,plan,rows,calibrated){
     if(!fixedCenter(P,plan))return null;
@@ -243,7 +243,7 @@
     var reason=has?this.checkSamples(plan,rows,a.reason):'empty';if(!has)this.centerReading=null;this.status(reason);this.ui.shot.disabled=!has||!this.canCapture(reason)||!!this.pendingConfirm;this.confirmBtn.hidden=!(has&&this.centerReading&&['center','centerUnclear','ready','manual','large'].includes(reason));this.confirmBtn.textContent=reason==='center'||reason==='centerUnclear'?'실제 중심색 확인':'중심색 다시 확인';if(this.timerBtn)this.timerBtn.disabled=!this.stream||(!this.timer&&!this.canCapture(reason));
     var preview=null;if(has&&(a.tracked||a.reason==='manual'||a.reason==='large')){var smp={};plan.cells.forEach((si,k)=>smp[si]=rows[k].rgb);preview=classify(this.P,smp,{refs:this.calibrationRefs()});if(this.centerReading)preview[plan.center]=this.centerReading.uncertain?null:this.centerReading.actual;}
     if(!has){ctx.fillStyle='#b4b4ae';ctx.font='18px system-ui';ctx.textAlign='center';fillFit(ctx,T('scan.canvas.empty'),S/2,S/2,S-40);}
-    ctx.lineWidth=2.5;ctx.strokeStyle=(reason==='center'||reason==='centerUnclear')?'#ff6262':reason==='ready'?'#4ee88a':a.tracked?'#ffc44f':'rgba(255,255,255,.95)';ctx.shadowColor='#111';ctx.shadowBlur=3;
+    ctx.lineWidth=2.5;ctx.strokeStyle=!this.tracking?'rgba(255,255,255,.95)':(reason==='center'||reason==='centerUnclear')?'#ff6262':reason==='ready'?'#4ee88a':a.tracked?'#ffc44f':'rgba(255,255,255,.95)';ctx.shadowColor='#111';ctx.shadowBlur=3;
     rows.forEach(p=>{ctx.beginPath();p.pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.stroke();});ctx.shadowBlur=0;
     if(preview){var self=this;rows.forEach((p,i)=>{var key=preview[plan.cells[i]],col=key?self.P.colors[key].hex:'#626262';ctx.beginPath();ctx.arc(p.x,p.y,Math.max(3,Math.min(8,a.t.sx*S/(plan.grid||5)*.10)),0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=p.spread>90?'#ffb000':'#111';ctx.lineWidth=2;ctx.stroke();});}
     ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+(plan.poly&&plan.topColor?' · 위쪽 '+plan.topColor:''),S/2,20,S-20);

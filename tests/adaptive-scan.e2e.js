@@ -12,6 +12,7 @@ const url=process.argv[2]||'http://localhost:8877/';
   await p.goto(url+'?puzzle='+id);await p.waitForFunction(()=>!!window.app);await p.click('#quickScan');await p.waitForFunction(()=>app.scan&&app.scan.canvas);
   let out=await p.evaluate(async()=>{
    const s=app.scan,P=app.P,F=CubeLab.faceTracker;
+   s.tracking=true; // Explicit diagnostic only: production UI uses a fixed grid.
    const moves=['R','U','F','L','B','D',"R'","U'"].filter(t=>P.moves[t]);
    const st=P.apply(P.solvedState(),moves);
    window.makeScanFrame=async function(plan,t,colors,opts={}){
