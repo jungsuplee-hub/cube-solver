@@ -77,16 +77,17 @@
   function CameraScan(rootEl, P, opts) {
     this.P = P; this.opts = opts || {}; this.el = rootEl;
     this.plan = P.cameraPlan; this.step = 0; this.samples = {}; this.done = {}; this.photos = {};
-    this.gridFrac = 0.72; this.source = null; this.stream = null; this.clip=null; this.timer=null; this.clipUrl=null;
+    this.gridFrac = 0.72; this.tracking=true; this.trackResult=null; this.trackAt=0; this.trackTemplates={}; this.trackPrior=null; this.trackMotion=false; this.source = null; this.stream = null; this.clip=null; this.timer=null; this.clipUrl=null;
     var q = function (s) { return rootEl.querySelector(s); };
     this.canvas = q('.scan-canvas'); this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true; this.video.setAttribute('playsinline', '');
     this.ui = { steps: q('.scan-steps'), title: q('.scan-title'), instr: q('.scan-instr'), msg: q('.scan-msg'), cam: q('.btn-cam'), shot: q('.btn-shot'), file: q('.scan-file'), grid: q('.scan-gridsize'), prev: q('.btn-scan-prev'), next: q('.btn-scan-next'), reset: q('.btn-scan-reset') };
     var self = this;
+    this.quality=q('.scan-quality');this.autoFit=q('.scan-auto-fit');this.autoFit.checked=true;this.autoFit.addEventListener('change',function(){self.tracking=self.autoFit.checked;self.trackAt=0;self.trackPrior=null;self.draw();});
     this.ui.cam.addEventListener('click', function () { self.stream ? self.stopCamera() : self.startCamera(); });
     this.ui.shot.addEventListener('click', function () { self.capture(); });
     this.ui.file.addEventListener('change', function () { var f = self.ui.file.files[0]; if (f) self.loadPhoto(f); self.ui.file.value = ''; });
-    this.ui.grid.addEventListener('input', function () { self.gridFrac = self.ui.grid.value / 100; self.draw(); });
+    this.ui.grid.addEventListener('input', function () { self.gridFrac = self.ui.grid.value / 100; self.trackAt=0; self.draw(); });
     this.ui.prev.addEventListener('click', function () { self.goto(self.step - 1); });
     this.ui.next.addEventListener('click', function () { self.goto(self.step + 1); });
     this.guide=q('.scan-guide'); this.review=q('.scan-review'); this.timerBtn=q('.btn-timer'); this.clipControls=q('.clip-controls'); this.clipSeek=q('.clip-seek'); this.clipTime=q('.clip-time');
@@ -122,7 +123,7 @@
   /** 配色方案改变：刷新步骤圆点、标题与说明 */
   CameraScan.prototype.relabel = function () { if (!this.destroyed) this.goto(this.step || 0); };
   CameraScan.prototype.goto = function (i) {
-    this.cancelTimer(); this.step = Math.max(0, Math.min(this.plan.length - 1, i));
+    this.cancelTimer(); this.trackAt=0;this.trackPrior=null;this.trackResult=null;this.trackMotion=false;this.stableSince=0; this.step = Math.max(0, Math.min(this.plan.length - 1, i));
     var s = this.plan[this.step];
     var step = this.step, n = this.plan.length;
     bindText(this.ui.title, function () { return T('scan.stepTitle', { i: step + 1, n: n, title: s.title }); });
@@ -145,8 +146,8 @@
   CameraScan.prototype.closeClip=function(){if(this.source===this.clip)this.source=null;var v=this.clip;this.clip=null;if(v){v.pause();v.removeAttribute('src');v.load();} if(this.clipUrl)URL.revokeObjectURL(this.clipUrl);this.clipUrl=null; if(this.clipControls)this.clipControls.hidden=true;};
   CameraScan.prototype.loadClip=function(file){
     var self=this;this.stopCamera();this.closeClip();var v=document.createElement('video');v.playsInline=true;v.muted=true;v.preload='auto';this.clip=v;this.clipUrl=URL.createObjectURL(file);
-    v.addEventListener('loadeddata',function(){if(self.clip!==v)return;self.source=v;self.clipControls.hidden=false;self.clipSeek.max=Number.isFinite(v.duration)?v.duration:1;self.clipSeek.value=0;self.ui.shot.disabled=false;bindText(self.ui.shot,'scan.capture');self.draw();self.msg('guide.clipReady');});
-    ['seeked','timeupdate','pause'].forEach(function(ev){v.addEventListener(ev,function(){if(self.clip!==v)return;self.clipSeek.value=v.currentTime;self.clipTime.value=v.currentTime.toFixed(1)+'s';self.draw();});});
+    v.addEventListener('loadeddata',function(){if(self.clip!==v)return;self.source=v;self.trackAt=0;self.trackResult=null;self.trackPrior=null;self.clipControls.hidden=false;self.clipSeek.max=Number.isFinite(v.duration)?v.duration:1;self.clipSeek.value=0;self.ui.shot.disabled=false;bindText(self.ui.shot,'scan.capture');self.draw();self.msg('guide.clipReady');});
+    ['seeked','timeupdate','pause'].forEach(function(ev){v.addEventListener(ev,function(){if(self.clip!==v)return;self.trackAt=0;self.clipSeek.value=v.currentTime;self.clipTime.value=v.currentTime.toFixed(1)+'s';self.draw();});});
     v.addEventListener('error',function(){if(self.clip===v){self.closeClip();self.msg('guide.clipError',true);}});v.src=this.clipUrl;
   };
   CameraScan.prototype.startCamera = function () {
@@ -169,7 +170,7 @@
   };
   CameraScan.prototype.stopCamera = function () {
     this.cancelTimer(); if(this.timerBtn)this.timerBtn.disabled=true; if (this.stream) this.stream.getTracks().forEach(function (t) { t.stop(); });
-    this.stream = null; this.video.srcObject=null; if (this.source === this.video) this.source = null; this.ui.shot.disabled=!this.source;
+    this.trackAt=0;this.trackPrior=null;this.trackResult=null;this.stableSince=0;this.stream = null; this.video.srcObject=null; if (this.source === this.video) this.source = null; this.ui.shot.disabled=!this.source;
     bindText(this.ui.cam, 'scan.camOn'); this.draw();
   };
   CameraScan.prototype._loop = function () {
@@ -182,7 +183,7 @@
     this.closeClip(); var self = this, url = URL.createObjectURL(file), img = new Image();
     return new Promise(function (resolve) {
       img.onload = function () {
-        URL.revokeObjectURL(url); if(self.destroyed){resolve(false);return;} self.stopCamera(); self.source = img; self.ui.shot.disabled = false; self.draw();
+        URL.revokeObjectURL(url); if(self.destroyed){resolve(false);return;} self.stopCamera(); self.source = img; self.trackAt=0;self.trackResult=null;self.trackPrior=null; self.ui.shot.disabled = false; self.draw();
         self.msg('scan.msg.photoLoaded');
         bindText(self.ui.shot, 'scan.recognize');
         resolve(true);
@@ -191,75 +192,49 @@
       img.src = url;
     });
   };
-  /** 把来源（视频/照片）居中裁成正方形画到 canvas，并叠加九宫格 */
-  CameraScan.prototype.draw = function (live) {
-    var c = this.canvas, ctx = this.ctx, S = c.width = c.height = 480, src = this.source;
-    ctx.fillStyle = '#1b1b1b'; ctx.fillRect(0, 0, S, S);
-    if (src) {
-      var w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight, m = Math.min(w, h);
-      if (m) ctx.drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S);
-    } else {
-      ctx.fillStyle = '#8a8a80'; ctx.font = '18px system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.direction = I ? I.dir() : 'ltr';
-      fillFit(ctx, T('scan.canvas.empty'), S / 2, S / 2 - 8, S - 40);
-      ctx.font = '14px system-ui, sans-serif'; fillFit(ctx, T('scan.canvas.https'), S / 2, S / 2 + 18, S - 40);
+  var qualityMessages={empty:'카메라를 켜고 큐브 한 면을 보여 주세요.',notfound:'면을 찾는 중 · 조각 경계가 보이도록 정면에서 비춰 주세요.',dark:'너무 어둡습니다 · 밝은 곳에서 다시 비춰 주세요.',far:'큐브가 작게 보입니다 · 조금 더 가까이 대세요.',near:'큐브가 너무 큽니다 · 조금 멀리 이동하세요.',tilt:'기울기가 큽니다 · 면을 정면으로 맞춰 주세요.',glare:'빛 반사 또는 불균일한 색이 보입니다 · 각도나 조명을 조정하세요.',center:'예상 중심색과 다릅니다 · 촬영할 면을 다시 확인하세요.',motion:'큐브가 움직이고 있습니다 · 잠시 고정해 주세요.',ready:'면 인식 완료 · 촬영해도 좋습니다.',manual:'수동 격자 · 조각과 격자를 직접 맞추세요.',large:'고차 큐브 · 수동 격자에 조각을 맞추세요.'};
+  CameraScan.prototype.status=function(reason){if(!this.quality)return;if(this.quality.dataset.state===reason)return;this.quality.dataset.state=reason;this.quality.textContent=qualityMessages[reason]||qualityMessages.notfound;};
+  CameraScan.prototype.rawFrame=function(){var src=this.source,ctx=this.ctx,S=this.canvas.width,w=src&&(src.videoWidth||src.naturalWidth),h=src&&(src.videoHeight||src.naturalHeight),m=Math.min(w||0,h||0);ctx.fillStyle='#1b1b1b';ctx.fillRect(0,0,S,S);if(m){ctx.drawImage(src,(w-m)/2,(h-m)/2,m,m,0,0,S,S);return true;}return false;};
+  CameraScan.prototype.analyze=function(force){
+    var F=CL.faceTracker,plan=this.plan[this.step],M=this.trackTemplates[this.step]||(this.trackTemplates[this.step]=F.template(plan)),S=this.canvas.width,manual={x:.5,y:.5,sx:this.gridFrac,sy:this.gridFrac,angle:0,shear:0},now=performance.now();
+    if(!this.tracking||plan.grid>7){this.trackResult=null;this.status(plan.grid>7?'large':'manual');return {t:manual,M,reason:plan.grid>7?'large':'manual',tracked:false};}
+    if(force||!this.trackResult||now-this.trackAt>360){
+      var old=this.trackPrior,r=F.detect(F.pixels(this.ctx),M,old,this.gridFrac);this.trackAt=now;this.trackResult=r;this.trackMotion=!!(this.stream&&old&&r.ok&&(Math.hypot(old.x-r.t.x,old.y-r.t.y)>.045||Math.abs(old.sx-r.t.sx)>.055||Math.abs(old.sy-r.t.sy)>.055||Math.abs(old.angle-r.t.angle)>9));this.trackPrior=r.ok?r.t:null;if(!r.ok||r.reason!=='ready'||this.trackMotion)this.stableSince=0;else if(!this.stableSince)this.stableSince=now;
     }
-    var plan=this.plan[this.step]; if(plan.poly){this.drawPoly(plan,src);return;}
-    var g = plan.grid, size = S * this.gridFrac, x0 = (S - size) / 2, cell = size / g;
-    var preview = null;
-    if (src && (src.videoWidth || src.naturalWidth)) {
-      var rgb = sampleGrid(ctx, x0, x0, size, g), smp = {}, self = this;
-      this.plan[this.step].cells.forEach(function (si, k) { smp[si] = rgb[k]; });
-      preview = classify(this.P, smp, {});
-    }
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.95)';
-    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
-    for (var r = 0; r < g; r++) for (var cc = 0; cc < g; cc++) {
-      ctx.strokeRect(x0 + cc * cell + 4, x0 + r * cell + 4, cell - 8, cell - 8);
-    }
-    ctx.shadowBlur = 0;
-    if (preview) {
-      var P = this.P, cells = this.plan[this.step].cells;
-      cells.forEach(function (si, k) {
-        var rr = (k / g) | 0, c2 = k % g, col = P.colors[preview[si]].hex;
-        ctx.beginPath(); ctx.arc(x0 + c2 * cell + cell / 2, x0 + rr * cell + cell / 2, cell * 0.13, 0, Math.PI * 2);
-        ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke();
-      });
-    }
-    // 方向提示：上方中心应为哪个面
-    var s = this.plan[this.step];
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, S, 30);
-    ctx.fillStyle = '#fff'; ctx.font = '15px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.direction = I ? I.dir() : 'ltr'; fillFit(ctx, s.title, S / 2, 20, S - 20); ctx.direction = 'ltr';
+    var r=this.trackResult;if(!r.ok){this.status(r.reason);return {t:manual,M,reason:r.reason,tracked:false};}
+    var reason=r.reason==='ready'&&this.stream&&(this.trackMotion||now-(this.stableSince||now)<350)?'motion':r.reason;
+    return {t:r.t,M,reason,tracked:true};
   };
-  /** 采样当前面并更新结果 */
-  CameraScan.prototype.samplePoly=function(plan){
-    var ctx=this.ctx,S=this.canvas.width,size=S*this.gridFrac;
-    return plan.polys.map(function(poly,i){
-      var pts=poly.map(p=>[S/2+p[0]*size,S/2+p[1]*size]), x=pts.reduce((a,p)=>a+p[0],0)/pts.length,y=pts.reduce((a,p)=>a+p[1],0)/pts.length;
-      var radius=Math.max(2,Math.min(8,Math.floor(size*.018))), left=Math.max(0,Math.round(x)-radius),top=Math.max(0,Math.round(y)-radius),d=ctx.getImageData(left,top,radius*2+1,radius*2+1).data;
-      var rgb=[[],[],[]];for(var j=0;j<d.length;j+=4)for(var k=0;k<3;k++)rgb[k].push(d[j+k]);
-      return {pts:pts,x:x,y:y,rgb:rgb.map(a=>a.sort((u,v)=>u-v)[a.length>>1]),si:plan.cells[i]};
-    });
+  CameraScan.prototype.checkSamples=function(plan,rows,reason){
+    if(reason!=='ready')return reason;
+    var dark=rows.filter(x=>Math.max(...x.rgb)<58).length,uneven=rows.filter(x=>x.spread>90).length;
+    if(dark>rows.length*.17)return 'dark';if(uneven>rows.length*.25)return 'glare';
+    if(this.P.stickers[plan.center].locked||this.P.id==='megaminx'){
+      var expected=this.P.solvedState()[plan.center],idx=plan.cells.indexOf(plan.center);if(idx>=0){var lab=rgb2lab(rows[idx].rgb),P=this.P,self=this,rank=Object.keys(P.colors).map(function(k){var ph=CL.phys?CL.phys(P,k):k;var ref=(P.id==='megaminx'?null:TYPICAL[ph])||hex2rgb(P.colors[k].hex);var other=self.plan.find(p=>P.solvedState()[p.center]===k&&p.center!==plan.center&&self.samples[p.center]);if(other)ref=self.samples[other.center];return [k,dist(lab,rgb2lab(ref))];}).sort((a,b)=>a[1]-b[1]);var exp=rank.find(x=>x[0]===expected);if(rank[0][0]!==expected&&exp[1]-rank[0][1]>20&&rank[1][1]-rank[0][1]>8&&rank[0][1]<35)return 'center';}
+    }
+    return reason;
   };
-  CameraScan.prototype.drawPoly=function(plan,src){
-    var ctx=this.ctx,S=this.canvas.width,self=this, samples=this.samplePoly(plan), smp={};
-    samples.forEach(p=>smp[p.si]=p.rgb);var preview=src&&(src.videoWidth||src.naturalWidth)?classify(this.P,smp,{}):null;
-    ctx.strokeStyle='white';ctx.lineWidth=3;ctx.shadowColor='#111';ctx.shadowBlur=3;
-    samples.forEach(function(p){ctx.beginPath();p.pts.forEach(function(q,i){i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});ctx.closePath();ctx.stroke();});
-    ctx.shadowBlur=0;
-    if(preview)samples.forEach(function(p){ctx.beginPath();ctx.arc(p.x,p.y,8,0,Math.PI*2);ctx.fillStyle=self.P.colors[preview[p.si]].hex;ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();});
-    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+(this.P.id==='pyraminx'?(plan.face==='D'?' · ▼ 꼭짓점 아래':' · ▲ 꼭짓점 위'):' · 위쪽 '+(plan.topColor||plan.top)),S/2,20,S-20);
+  CameraScan.prototype.draw=function(live){
+    var ctx=this.ctx,S=this.canvas.width,plan=this.plan[this.step],F=CL.faceTracker,has=this.rawFrame();
+    var M=this.trackTemplates[this.step]||(this.trackTemplates[this.step]=F.template(plan));var a=has?this.analyze(false):{t:{x:.5,y:.5,sx:this.gridFrac,sy:this.gridFrac,angle:0,shear:0},M,reason:'empty',tracked:false};
+    var rows=has?F.sample(ctx,M,a.t):M.polys.map((p,i)=>{var pt=F.map(a.t,M.centers[i]);return {pts:p.map(v=>F.map(a.t,v).map(z=>z*S)),x:pt[0]*S,y:pt[1]*S};});
+    var reason=has?this.checkSamples(plan,rows,a.reason):'empty';this.status(reason);
+    var preview=null;if(has&&(a.tracked||a.reason==='manual'||a.reason==='large')){var smp={};plan.cells.forEach((si,k)=>smp[si]=rows[k].rgb);preview=classify(this.P,smp,{});}
+    if(!has){ctx.fillStyle='#b4b4ae';ctx.font='18px system-ui';ctx.textAlign='center';fillFit(ctx,T('scan.canvas.empty'),S/2,S/2,S-40);}
+    ctx.lineWidth=2.5;ctx.strokeStyle=reason==='ready'?'#4ee88a':a.tracked?'#ffc44f':'rgba(255,255,255,.95)';ctx.shadowColor='#111';ctx.shadowBlur=3;
+    rows.forEach(p=>{ctx.beginPath();p.pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.stroke();});ctx.shadowBlur=0;
+    if(preview){var self=this;rows.forEach((p,i)=>{var col=self.P.colors[preview[plan.cells[i]]].hex;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(3,Math.min(8,a.t.sx*S/(plan.grid||5)*.10)),0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=p.spread>90?'#ffb000':'#111';ctx.lineWidth=2;ctx.stroke();});}
+    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+(plan.poly&&plan.topColor?' · 위쪽 '+plan.topColor:''),S/2,20,S-20);
   };
   CameraScan.prototype.capture = function () {
     this.cancelTimer(); if(this.clip && this.source===this.clip)this.clip.pause(); if (!this.source || !(this.source.videoWidth || this.source.naturalWidth) || (this.clip && this.clip.seeking)) { this.msg('scan.msg.needSource', true); return null; }
-    this.draw();
-    var S = this.canvas.width, s = this.plan[this.step], size = S * this.gridFrac, x0 = (S - size) / 2;
-    // 重新画一次干净的源图（不含叠加层）再采样
-    var src = this.source, ctx = this.ctx, w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight, m = Math.min(w, h);
-    ctx.drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S);
-    var thumb=document.createElement('canvas');thumb.width=320;thumb.height=320;thumb.getContext('2d').drawImage(this.canvas,0,0,320,320);this.photos[this.step]=thumb.toDataURL('image/jpeg',.82);
-    var rgb = s.poly ? this.samplePoly(s).map(function(x){return x.rgb;}) : sampleGrid(ctx, x0, x0, size, s.grid), self = this;
+    // Analyze the current raw frame, not a stale overlay. Low confidence requires manual alignment.
+    this.rawFrame();var s=this.plan[this.step],F=CL.faceTracker,a=this.analyze(true),rows=F.sample(this.ctx,a.M,a.t),reason=this.checkSamples(s,rows,a.reason);this.status(reason);
+    if(this.tracking&&!(s.grid>7)&&reason!=='ready'){this.draw();return null;}
+    var S=this.canvas.width,ctx=this.ctx,self=this,rgb=rows.map(x=>x.rgb),thumb=document.createElement('canvas');thumb.width=320;thumb.height=320;
+    // Rectify the same sampled face into the original centered template for photo comparison.
+    var tc=thumb.getContext('2d'),t=a.t,ang=t.angle*Math.PI/180,c=Math.cos(ang),sn=Math.sin(ang),A=t.sx*c,B=t.sx*sn,C=t.shear*c-t.sy*sn,D=t.shear*sn+t.sy*c,det=A*D-B*C,k=320*.72/S;
+    tc.fillStyle='#222';tc.fillRect(0,0,320,320);tc.setTransform(k*D/det,-k*B/det,-k*C/det,k*A/det,160-320*.72*(D*t.x-C*t.y)/det,160-320*.72*(-B*t.x+A*t.y)/det);tc.drawImage(this.canvas,0,0);tc.setTransform(1,0,0,1,0,0);this.photos[this.step]=thumb.toDataURL('image/jpeg',.82);
     s.cells.forEach(function (si, k) { self.samples[si] = rgb[k]; });
     this.done[this.step] = true;
     var result = this.result();
