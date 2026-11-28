@@ -44,7 +44,7 @@
   var GROUPS = {
     cube3: ['puzzles/cube3/model.js', 'puzzles/cube3/cube3.js'],
     nxn: ['puzzles/nxn/nxn.js'],
-    twisty: ['puzzles/twisty/twisty-model.js', 'puzzles/twisty/twisty.js'],
+    twisty: ['puzzles/twisty/twisty-model.js?v=5', 'puzzles/twisty/twisty.js?v=5'],
     megaminx: ['puzzles/megaminx/megaminx-model.js', 'puzzles/megaminx/megaminx.js']
   };
   var declared = {};

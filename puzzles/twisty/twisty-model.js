@@ -394,13 +394,37 @@
     return M;
   }
 
+  // A Pyraminx can be held in any of its twelve proper whole-puzzle orientations.
+  // Relabel colors in a temporary solver input only, never in the visible physical state.
+  var pyrColorMaps = (function () {
+    var c = ['G','R','B','Y'], out = [];
+    function gen(a) {
+      if (a.length === 4) {
+        var inv=0;for(var i=0;i<4;i++)for(var j=i+1;j<4;j++)if(c.indexOf(a[i])>c.indexOf(a[j]))inv++;
+        if(inv%2===0){var m={};c.forEach(function(k,i){m[k]=a[i];});out.push(m);}
+        return;
+      }
+      c.forEach(function(k){if(a.indexOf(k)<0)gen(a.concat(k));});
+    }
+    gen([]);return out;
+  })();
+  function orientPyr(M,state) {
+    var original=validate(M,state);
+    if(M.id!=='pyraminx'||original.ok||original.errors.indexOf(M.holdIssue)<0)return {state:state,validation:original};
+    for(var i=1;i<pyrColorMaps.length;i++){
+      var map=pyrColorMaps[i], mapped=state.map(function(c){return map[c]||c;}), v=validate(M,mapped);
+      if(v.ok)return {state:mapped,validation:v};
+    }
+    return {state:state,validation:original};
+  }
+
   var cache = {};
   function get(id) {
     if (!cache[id]) cache[id] = id === 'pyraminx' ? pyraminx() : skewb();
     return cache[id];
   }
   var API = {
-    get: get, buildTable: buildTable, solve: solve, validate: validate, identify: identify, randomState: randomState,
+    get: get, buildTable: buildTable, solve: solve, validate: validate, orientPyr: orientPyr, identify: identify, randomState: randomState,
     enumerate: function (M, c) { return enumerate(M, c); }, coreIndex: coreIndex, COLORS: COLORS,
     vec: { add: add, sub: sub, mul: mul, dot: dot, cross: cross, norm: norm, rot: rot, avg: avg }
   };

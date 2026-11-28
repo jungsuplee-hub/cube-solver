@@ -93,7 +93,7 @@
       : [['R U L B', 'notation.skewb.layers'], ["X / X'", 'notation.skewb.dir'], ['UFR', 'notation.skewb.fixed']];
 
     var solverDef = { id: 'optimal', nameKey: 'solver.optimalTwisty', workerUrl: 'puzzles/twisty/twisty.worker.js?p=' + id, available: true, metric: 'VTM',
-      encode: function (state) { var v = TM.validate(M, state); if (!v.ok) { var e = new Error(v.errors.join('\n')); throw e; } return { puzzle: id, state: state }; } };
+      encode: function (state) { var oriented=pyr?TM.orientPyr(M,state):{state:state,validation:TM.validate(M,state)},v=oriented.validation; if (!v.ok) { var e = new Error(v.errors.join('\n')); throw e; } return { puzzle: id, state: oriented.state }; } };
 
     var view3d = pyr ? {
       geometry: 'poly', solid: M.faces.map(function (f) { return { n: f.normal, c: V.dot(f.normal, M.vertices[f.vertices[0]]) }; }),
@@ -128,7 +128,7 @@
         if (pyr) 'ulrb'.split('').forEach(function (t) { var k = (rnd() * 3) | 0; if (k) out.push(t + (k === 1 ? '' : "'")); });
         return out;
       },
-      validate: function (state) { return TM.validate(M, state); },
+      validate: function (state) { return pyr?TM.orientPyr(M,state).validation:TM.validate(M,state); },
       describeMove: describe,
       netLayout: netLayout,
       graphLayout: graphLayout,

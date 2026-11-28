@@ -11,7 +11,7 @@ function faceName(id){return names[id]||id;}
 function topOf(p){return p.top||standard[p.face];}
 function pose(P,p){
  var n=vec(P.faces.find(f=>f.id===p.face).normal).normalize(), u=vec(P.faces.find(f=>f.id===topOf(p)).normal).normalize();
- u.addScaledVector(n,-u.dot(n)).normalize();
+ u.addScaledVector(n,-u.dot(n)).normalize().multiplyScalar(p.upSign||1);
  var r=u.clone().cross(n).normalize();
  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(r,u,n)).invert();
 }
@@ -31,7 +31,7 @@ function colorLine(P,id,role,m){
  return line;
 }
 function mesh(P,scan){
- var solved=P.solvedState(),isReference=!P.twisty&&P.n%2!==0, model=[],max=0, sampled={};
+ var solved=P.solvedState(), model=[],max=0, sampled={};
  if(scan.samples&&Object.keys(scan.samples).length&&CL.colorUtil){try{sampled=CL.colorUtil.classify(P,scan.samples,{centerColor:i=>solved[i]});}catch(e){}}
  P.faces.forEach(f=>{
  var n=vec(f.normal), faceColor=P.colors[solved[f.stickers[0]]].hex, known=f.stickers.some(i=>sampled[i]);
@@ -44,7 +44,7 @@ function mesh(P,scan){
  pts=[[-.47,-.47],[.47,-.47],[.47,.47],[-.47,.47]].map(([a,b])=>p.clone().addScaledVector(r,a).addScaledVector(u,b));
  }
  pts.forEach(p=>max=Math.max(max,p.length()));
- model.push({id:f.id,n:n,pts:pts,col:sampled[i]&&P.colors[sampled[i]]?P.colors[sampled[i]].hex:faceColor,known:known});
+ model.push({id:f.id,n:n,pts:pts,col:faceColor,known:known});
  });
  });
  // geometry labels identify faces, not their actual colors when centers are movable.
@@ -66,26 +66,31 @@ CL.renderScanGuide=function(scan){
  var ref=!P.twisty && P.n%2!==0; var top=topOf(s);
  var wrap=scan.guide;wrap.replaceChildren();wrap.classList.add('guide-rich');
  if(scan._guideRAF)cancelAnimationFrame(scan._guideRAF);
- var headline=element('div','guide-headline'), h=element('strong','','STEP '+(step+1)+' / '+plan.length+' · '+faceName(s.face)+' 촬영'), counter=element('span','guide-count',Object.keys(scan.done).length+'/'+plan.length+' 완료');headline.append(h,counter);wrap.append(headline);
+ var headline=element('div','guide-headline'), h=element('strong','','STEP '+(step+1)+' / '+plan.length+' · '+(P.id==='pyraminx'?s.title:faceName(s.face))+' 촬영'), counter=element('span','guide-count',Object.keys(scan.done).length+'/'+plan.length+' 완료');headline.append(h,counter);wrap.append(headline);
  var progress=element('div','guide-progress');for(var j=0;j<plan.length;j++){var dot=element('span',scan.done[j]?'done':j===step?'current':'');progress.append(dot);}wrap.append(progress);
  var instruction;
- if(step===0){instruction=ref?'흰색 중심을 위쪽에, 초록색 중심을 카메라 쪽에 놓으세요.':'먼저 기준 앞면을 정하고 아래 그림과 같은 방향으로 잡으세요.'; if(P.twisty)instruction=s.instruction;}
+ if(P.id==='pyraminx')instruction=s.instruction;
+ else if(step===0){instruction=ref?'흰색 중심을 위쪽에, 초록색 중심을 카메라 쪽에 놓으세요.':'먼저 기준 앞면을 정하고 아래 그림과 같은 방향으로 잡으세요.'; if(P.twisty)instruction=s.instruction;}
  else if(!P.twisty||P.id==='skewb'){
  if(step<4)instruction='윗면은 그대로 두고 오른쪽 면이 카메라를 향할 때까지 큐브 전체를 돌리세요. 방금 찍은 면은 왼쪽으로 이동합니다.';
  else if(s.face==='U')instruction='처음 자세(앞면을 카메라 쪽)로 돌아간 후, 윗면을 카메라 쪽으로 기울이세요.';
  else instruction='처음 자세로 돌아간 후, 아랫면을 카메라 쪽으로 들어 올려 보여 주세요.';
  }else instruction='방금 찍은 면에서 아래 애니메이션처럼 큐브 전체를 움직여 '+faceName(s.face)+'이 카메라를 향하게 하세요. '+faceName(top)+'과 만나는 변을 화면 위쪽에 두세요.';
- if(step>0&&scan.done[step])instruction='이미 촬영한 면입니다. 기준 방향을 다시 맞춘 뒤 다시 촬영할 수 있습니다.';
+ if(P.id!=='pyraminx'&&step>0&&scan.done[step])instruction='이미 촬영한 면입니다. 기준 방향을 다시 맞춘 뒤 다시 촬영할 수 있습니다.';
  wrap.append(element('p','guide-instruction',instruction));
  var details=element('div','guide-reference guide-reference-primary');
- details.append(colorLine(P,s.face,'카메라를 향할 면',m),colorLine(P,top,'화면 위쪽 기준 면',m));
+ if(P.id==='pyraminx'){
+  var marker=element('div','pyra-marker',step===3?'▼':'▲');var txt=element('div','pyra-marker-text');txt.append(element('b','',step===3?'꼭짓점이 아래로':'꼭짓점이 위로'),element('small','',step===3?'방금 찍은 면과 만나는 변이 위쪽':'세 번 모두 같은 꼭짓점이 위쪽'));details.append(marker,txt);details.classList.add('pyra-reference');
+ }else details.append(colorLine(P,s.face,'카메라를 향할 면',m),colorLine(P,top,'화면 위쪽 기준 면',m));
  wrap.append(details);
- var poses=element('div','guide-poses'),makePanel=(title,q,p)=>{var card=element('div','guide-pose'),can=document.createElement('canvas');can.width=240;can.height=184;can.setAttribute('aria-label',title);card.append(element('span','guide-pose-title',title),can);draw(can,P,m,q,p.face);var legend=element('div','guide-pose-legend');legend.append(colorLine(P,p.face,'정면',m),colorLine(P,topOf(p),'위쪽',m));card.append(legend);poses.append(card);return can;};
+ var poses=element('div','guide-poses'),makePanel=(title,q,p)=>{var card=element('div','guide-pose'),can=document.createElement('canvas');can.width=240;can.height=184;can.setAttribute('aria-label',title);card.append(element('span','guide-pose-title',title),can);draw(can,P,m,q,p.face);var legend=element('div','guide-pose-legend');if(P.id==='pyraminx')legend.append(element('b','',p.face==='D'?'▼ 바닥 · 꼭짓점 아래':'▲ 옆면 · 꼭짓점 위'));else legend.append(colorLine(P,p.face,'정면',m),colorLine(P,topOf(p),'위쪽',m));card.append(legend);poses.append(card);return can;};
  makePanel(step?'이전 촬영 자세':'시작 자세',prior,before);
  poses.append(element('div','guide-direction',step?'→':'＝'));
  var canvas=makePanel('촬영할 자세',target,s);wrap.append(poses);
- if(P.id==='megaminx')wrap.append(element('small','guide-note','중심색은 앱의 기본 색상 배치 기준입니다. 실제 제품의 색 배치가 다르면 인접면 방향을 확인하세요.'));
- else if(!ref)wrap.append(element('small','guide-note','이 퍼즐은 고정 중심색이 없습니다. 그림의 기본 색은 방향 구분용이며, 촬영한 면은 인식 색상으로 표시합니다.'));
+ if(P.id==='pyraminx')wrap.append(element('small','guide-note','그림의 네 색은 면을 구분하기 위한 고정 예시입니다. 실제 피라밍크스 색은 맞출 필요가 없습니다.'));
+ else if(P.id==='megaminx')wrap.append(element('small','guide-note','중심색은 앱의 기본 색상 배치 기준입니다. 실제 제품의 색 배치가 다르면 인접면 방향을 확인하세요.'));
+ else if(!ref)wrap.append(element('small','guide-note','이 퍼즐은 고정 중심색이 없습니다. 그림의 색은 방향 구분용으로 고정됩니다. 실제 촬영 색상은 별도로 확인합니다.'));
+ if(P.id==='pyraminx'){var sequence=element('div','pyra-sequence');['▲ 첫 면','▲ 옆으로','▲ 한 번 더','▼ 바닥'].forEach((label,i)=>{var e=element('span',i===step?'current':scan.done[i]?'done':'',label);sequence.append(e)});wrap.append(sequence);}
  var button=element('button','btn guide-replay',step?'▶ 전체 큐브 회전 다시 보기':'▶ 잡는 자세 다시 보기');button.type='button';wrap.append(button);
  function animate(){
  if(scan._guideRAF)cancelAnimationFrame(scan._guideRAF);
