@@ -128,6 +128,7 @@
     bindText(this.ui.title, function () { return T('scan.stepTitle', { i: step + 1, n: n, title: s.title }); });
     bindText(this.ui.instr, function () { return s.instruction; });
     this.renderSteps(); this.updateGuide(); this.draw();
+    var row=this.ui.steps, current=row.querySelector('.cur');if(current&&row.scrollWidth>row.clientWidth){var r=row.getBoundingClientRect(),c=current.getBoundingClientRect();if(c.right>r.right)row.scrollLeft+=c.right-r.right+5;else if(c.left<r.left)row.scrollLeft-=r.left-c.left+5;}
   };
   CameraScan.prototype.cancelTimer=function(){if(this.timer)clearInterval(this.timer); this.timer=null; if(this.timerBtn)bindText(this.timerBtn,'guide.timer');};
   CameraScan.prototype.updateGuide=function(){

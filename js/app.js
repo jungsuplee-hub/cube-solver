@@ -11,7 +11,7 @@
   var lazy = {
     share: function () { return CL.loadScript('js/core/share-code.js'); },
     audio: function () { return CL.loadScript('js/core/audio.js'); },
-    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=6').then(function(){return CL.loadScript('js/core/camera-scan.js?v=flow8');}); }); }
+    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=compact11').then(function(){return CL.loadScript('js/core/camera-scan.js?v=compact11');}); }); }
   };
   var SHARE_RE = /(^#|&)s=/;
   // shared position (#p=cube4&s=…, js/core/share-code.js): the fragment's puzzle wins, the position is applied after boot
@@ -844,7 +844,8 @@
     var target=step===5?$('workflowSolution'):$('solverStatus').parentNode;
     if($('solutionBox').parentNode!==target){if(step===5)target.append($('solutionBox'));else target.insertBefore($('solutionBox'),target.querySelector('.notation'));}
     if(step===5&&view){$('autoRotate').checked=false;view.setAutoRotate(false);view._resize();player._emit();}
-    if(scroll!==false){var dest=step===1?$('workflow'):step===5?document.querySelector('.stage'):step===4?document.querySelector('.solve-card'):document.querySelector('.input-card');dest.scrollIntoView({behavior:'smooth',block:'start'});}
+    if(scroll!==false&&step===2&&matchMedia('(max-width:700px)').matches){window.scrollTo({top:0,behavior:'instant'});}
+    else if(scroll!==false){var dest=step===1?$('workflow'):step===5?document.querySelector('.stage'):step===4?document.querySelector('.solve-card'):document.querySelector('.input-card');dest.scrollIntoView({behavior:'smooth',block:'start'});}
   }
   function updateReview(v){
     if(!P||!editorState)return;
@@ -881,7 +882,7 @@
   function pickAndGo(step){var id=$('workflowPuzzle').value;var promise=id===P.id?Promise.resolve():switchPuzzle(id);promise.then(function(){if(P.id===id){flowMax=Math.max(2,flowMax);goFlow(step);}});}
   $('quickScan').addEventListener('click',function(){pickAndGo(2);});$('quickPaint').addEventListener('click',function(){pickAndGo(3);});
   document.querySelectorAll('.workflow-steps button').forEach(function(b){b.addEventListener('click',function(){goFlow(+b.dataset.step);});});
-  $('reviewPartial').addEventListener('click',function(){goFlow(3);});$('reviewBack').addEventListener('click',function(){goFlow(2);});$('reviewNext').addEventListener('click',function(){if(validateNow(true).ok)goFlow(4);});
+  $('scanBack').addEventListener('click',function(){if(flowAdvanced){flowAdvanced=false;}goFlow(1);});$('reviewPartial').addEventListener('click',function(){goFlow(3);});$('reviewBack').addEventListener('click',function(){goFlow(2);});$('reviewNext').addEventListener('click',function(){if(validateNow(true).ok)goFlow(4);});
   $('solveBack').addEventListener('click',function(){goFlow(3);});$('playerBack').addEventListener('click',function(){goFlow(3);});
   $('workflowRestart').addEventListener('click',function(){mount(P.id);goFlow(1);});
   $('workflowPrev').addEventListener('click',function(){player.pause();player.prev();});$('workflowNext').addEventListener('click',function(){player.pause();player.next();});
