@@ -88,7 +88,7 @@
   })();
   // 当前谜题上下文
   var P, graph, view, player, editor, scan, holds, hold, editorState, lastScramble = null, solution = null, solMeta = null;
-  var faceEditor=null, manualEdits={}, flowStep=1, flowMax=1, flowAdvanced=false, flowValid=false;
+  var visualPicker=null, faceEditor=null, manualEdits={}, flowStep=1, flowMax=1, flowAdvanced=false, flowValid=false;
   var solverCache = {}, speedTouched = false, mode = 'solve';
   var scanTemplate = $('scan').cloneNode(true);
   var NO_SCAN = { destroy: function () {}, stopCamera: function () {}, stream: null };
@@ -160,7 +160,7 @@
     $('formula').value = ''; $('formulaMsg').textContent = '';
     prepareSolver();
     if (/[?&]start=solved/.test(location.search)) showInput(); else $('btnClear').click();
-    $('workflowPuzzle').value=id; if(!flowAdvanced){flowMax=1;goFlow(1,false);}
+    $('workflowPuzzle').value=id; if(visualPicker){visualPicker.sync();$('quickScan').disabled=$('quickPaint').disabled=false;} if(!flowAdvanced){flowMax=1;goFlow(1,false);}
   }
 
   // ---------------------------------------------------------------- 握法：3D 朝向 + 解法记号（内部始终是 WCA 白顶绿前）
@@ -873,6 +873,11 @@
   // Puzzle picker is available before the first confirmation.
   CL.puzzleMeta().forEach(function(m){var label=m.id==='pyraminx'?'피라밍크스':m.id==='skewb'?'스큐브':m.id==='megaminx'?'메가밍크스':m.short+' 큐브';$('workflowPuzzle').add(new Option(label,m.id));});
   $('workflowPuzzle').value=P.id;
+  visualPicker=CL.PuzzlePicker($('workflowVisualPicker'),$('workflowPuzzle'),function(id){
+    if(id===P.id&&!$('quickScan').disabled)return;
+    $('quickScan').disabled=$('quickPaint').disabled=true;
+    switchPuzzle(id).finally(function(){if($('workflowPuzzle').value===id){$('workflowPuzzle').value=P.id;visualPicker.sync();$('quickScan').disabled=$('quickPaint').disabled=false;}});
+  });
   function pickAndGo(step){var id=$('workflowPuzzle').value;var promise=id===P.id?Promise.resolve():switchPuzzle(id);promise.then(function(){if(P.id===id){flowMax=Math.max(2,flowMax);goFlow(step);}});}
   $('quickScan').addEventListener('click',function(){pickAndGo(2);});$('quickPaint').addEventListener('click',function(){pickAndGo(3);});
   document.querySelectorAll('.workflow-steps button').forEach(function(b){b.addEventListener('click',function(){goFlow(+b.dataset.step);});});

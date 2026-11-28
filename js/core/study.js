@@ -4,7 +4,7 @@
 var CL=window.CubeLab,$=id=>document.getElementById(id), P,view,player,lessons=[],index=0,progress={},state,initial,history=[],answer=[],busy=false,generation=0,quizTok,quizDone=false,practiceDone=false,mode='demo';
 var names={pyraminx:'피라밍크스',skewb:'스큐브',megaminx:'메가밍크스'}, faceNames={U:'윗면',D:'아랫면',R:'오른쪽',L:'왼쪽',F:'앞면',B:'뒷면',BL:'뒤 왼쪽',BR:'뒤 오른쪽',FL:'아래 앞 왼쪽',FR:'아래 앞 오른쪽',DL:'아래 왼쪽',DR:'아래 오른쪽'};
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
-function label(id){return names[id]||id.replace('cube','')+'×'+id.replace('cube','')+' 큐브';}
+function label(id){if(id==='gear')return '기어 큐브';return names[id]||id.replace('cube','')+'×'+id.replace('cube','')+' 큐브';}
 function loadProgress(){try{return JSON.parse(localStorage.getItem('cube-study-v1')||'{}')||{};}catch(e){return {};}}
 function save(){try{localStorage.setItem('cube-study-v1',JSON.stringify(progress));}catch(e){}}
 function solved(){return P.solvedState();}
@@ -52,6 +52,7 @@ function select(i){generation++;index=Math.max(0,Math.min(lessons.length-1,i));v
 function complete(){var done=progress[P.id]||(progress[P.id]=[]),id=lessons[index].id;if(!done.includes(id)){done.push(id);save();renderProgress();}$('studyComplete').textContent='학습 완료 ✓';}
 async function mount(id){var g=++generation;$('studyLoad').textContent='큐브 학습 모델 불러오는 중…';$('studyStart').disabled=true;try{if(player)player.cancel();if(view)view.destroy();view=null;player=null;$('studyContent').hidden=true;$('studyGear').hidden=id!=='gear';if(id==='gear'){$('studyLoad').textContent='';return;}await CL.loadPuzzle(id);if(g!==generation)return;P=CL.getPuzzle(id);$('studyContent').hidden=false;$('studyView').replaceChildren();view=new CL.View3D($('studyView'),P);view.setAutoRotate(false);if(P.n)view.setOrientation([0,0,0]);player=new CL.Player(P,[view]);player.speed=.8;player.on(()=>{if(mode==='demo')syncDemo();});lessons=makeLessons();$('studyName').textContent=label(id)+' 공부';$('studyLoad').textContent='';select(0);}catch(e){$('studyLoad').textContent='모델을 불러오지 못했습니다: '+e.message;console.error(e);}finally{$('studyStart').disabled=false;}}
 progress=loadProgress();CL.puzzleMeta().forEach(m=>$('studyPuzzle').add(new Option(label(m.id),m.id)));$('studyPuzzle').add(new Option('기어 큐브 (일반형)','gear'));var q=new URLSearchParams(location.search).get('puzzle');if(q&&[...$('studyPuzzle').options].some(o=>o.value===q))$('studyPuzzle').value=q;else $('studyPuzzle').value='cube3';
+CL.PuzzlePicker($('studyVisualPicker'),$('studyPuzzle'),function(id){$('studyStart').textContent=label(id)+' 공부 시작';});
 $('studyStart').onclick=()=>mount($('studyPuzzle').value);
 $('studyReset').onclick=()=>{if(mode==='practice'){setPractice(answer);}else showDemo();};
 $('studyPrev').onclick=()=>player.prev();$('studyNext').onclick=()=>player.next();$('studyAuto').onclick=()=>player.play();
