@@ -72,12 +72,13 @@
     return poly(V, '#2f8f52') + '<path d="' + d + '" fill="none" stroke="#151515" stroke-width="1" stroke-linejoin="round"/>' +
       '<path d="M' + V.map(pt).join('L') + 'Z" fill="none" stroke="#151515" stroke-width="1.5" stroke-linejoin="round"/>';
   }
+  function windmillIcon(){return '<path d="M16 2.5 27.7 9.25 16 16 4.3 9.25Z" fill="#fbfbf8"/><path d="M4.3 9.25 16 16V29.5L4.3 22.75Z" fill="#2f8f52"/><path d="M16 16 27.7 9.25V22.75L16 29.5Z" fill="#dd3429"/><path d="M16 2.5 27.7 9.25 27.7 22.75 16 29.5 4.3 22.75 4.3 9.25Z M4.3 9.25 16 16 27.7 9.25 M16 16V29.5 M10.15 5.88 21.85 12.62 M21.85 5.88 10.15 12.62 M16 2.5 12.1 11.5 16 16 19.9 7 M4.3 13.75 16 20.5 27.7 13.75 M4.3 18.25 16 25 27.7 18.25 M10.9 13V26.5 M23 12V25.5" stroke="#151515" stroke-width="1.1" fill="none" stroke-linejoin="round"/>';}
   var iconCache = {};
   function puzzleIcon(id) {
     if (!iconCache[id]) {
       var m = /^cube(\d+)$/.exec(id);
       iconCache[id] = '<svg class="pz-ico" viewBox="0 0 32 32" aria-hidden="true" focusable="false">' +
-        (m ? cubeIcon(+m[1]) : id === 'pyraminx' ? pyraIcon() : id === 'skewb' ? cubeIcon(2, true) : megaIcon()) + '</svg>';
+        (m ? cubeIcon(+m[1]) : id === 'pyraminx' ? pyraIcon() : id === 'skewb' ? cubeIcon(2, true) : id === 'windmill' ? windmillIcon() : megaIcon()) + '</svg>';
     }
     return iconCache[id];
   }
@@ -93,7 +94,7 @@
     return R.PUZZLES.map(function (id) {
       return '<a role="menuitem" tabindex="-1" data-pid="' + id + '" href="' + R.path(lang, id) + '"' + (id === cur ? ' aria-current="true"' : '') + '>' +
         puzzleIcon(id) + '<span>' + esc(puzzleName(id, t)) + '</span></a>';
-    }).join('') + '<a role="menuitem" tabindex="-1" href="gear.html">⚙ <span>기어 큐브 (수동)</span></a>';
+    }).join('') + '<a role="menuitem" tabindex="-1" href="gear.html">⚙ <span>기어 큐브 (수동)</span></a>' + '<a role="menuitem" tabindex="-1" href="windmill.html">'+puzzleIcon('windmill')+'<span>윈드밀 큐브 (수동)</span></a>';
   }
   function langItems(lang, pagePz, langs, R) {
     return langs.map(function (L) {
