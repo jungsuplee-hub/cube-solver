@@ -35,20 +35,22 @@ function moveLabel(m){let v=moves[m];return axes[v.a]+' · '+axisNames[v.a]+' �
 function render(){
  $('gear-result').hidden=false;let h=$('gear-step'),d=$('gear-action'),nav=$('gear-nav'),ori=$('gear-orientation');
  if(step>=seq.length){h.textContent='조각 위치 정렬 완료';d.textContent='모서리와 톱니의 색 조합이 올바른 위치에 있는지 실제 큐브에서 확인하세요. 이제 톱니 회전 상태를 맞춥니다.';nav.hidden=true;ori.hidden=false;renderPhase();return}
- h.textContent='위치 맞추기 '+(step+1)+' / '+seq.length;d.textContent=moveLabel(seq[step]);$('gear-direction').textContent=moves[seq[step]].d===1?'↻ 180°':'↺ 180°';$('gear-axis').textContent=axisNames[moves[seq[step]].a]+' 면을 정면으로 보는 기준';nav.hidden=false;ori.hidden=true;$('gear-prev').disabled=step===0;
+ h.textContent='위치 맞추기 '+(step+1)+' / '+seq.length;d.textContent=moveLabel(seq[step]);$('gear-direction').textContent=moves[seq[step]].d===1?'↻ 180°':'↺ 180°';$('gear-axis').textContent=axisNames[moves[seq[step]].a]+' 면을 정면으로 보는 기준';nav.hidden=false;ori.hidden=true;$('gear-prev').disabled=step===0;let before=seq.slice(0,step).reduce(apply,current);if(root.GearVisual)root.GearVisual.renderMove($('gear-motion'),before,seq[step]);
 }
 const groups=[{face:'L',name:'왼쪽 면',edge:'위-앞(UF)',detail:'오른쪽과 왼쪽 사이의 세로 중간층'},{face:'D',name:'아랫면',edge:'앞-오른쪽(FR)',detail:'윗면과 아랫면 사이의 가로 중간층'},{face:'B',name:'뒷면',edge:'위-오른쪽(UR)',detail:'앞면과 뒷면 사이의 세로 중간층'}];
 function renderPhase(){
+ if(root.GearVisual)root.GearVisual.phase($('gear-phase-visual'),groups[phase],phase);
  if(phase>=groups.length){$('gear-phase').textContent='모든 톱니 확인 완료';$('gear-phase-detail').textContent='여섯 면의 색이 맞고 모든 톱니가 평평하게 정렬됐는지 직접 확인하세요. 완성되지 않았다면 입력을 다시 확인하거나 다른 기어 큐브 유형인지 확인하세요.';$('gear-twist').hidden=true;$('gear-ok').hidden=true;return}
  let g=groups[phase];$('gear-phase').textContent='톱니 정렬 '+(phase+1)+' / 3 · '+g.detail;$('gear-phase-detail').textContent=g.edge+' 위치의 톱니가 평평하고 색 방향이 맞는지 확인하세요. 맞지 않으면 '+g.name+'을 180°씩 총 4번 돌립니다. 다시 확인 후 필요하면 한 세트 더 반복하세요. ('+twistCount+'/2 세트)';$('gear-twist').hidden=false;$('gear-twist').disabled=twistCount>=2;$('gear-ok').hidden=false;
 }
 function init(){
  pts.map((p,i)=>i).sort((i,j)=>pts[j].filter(Boolean).length-pts[i].filter(Boolean).length||pos(pts[i]).localeCompare(pos(pts[j]))).forEach(i=>showPiece(pts[i].filter(Boolean).length===3?$('gear-corners'):$('gear-edges'),i));
+ if(root.GearVisual)root.GearVisual.picker($('gear-visual-picker'),selects);
  $('gear-clear').addEventListener('click',reset);$('gear-demo').addEventListener('click',()=>{let s=solved;[0,2,4,1,2,4,0].forEach(m=>s=apply(s,m));fill(s);$('gear-message').textContent='연습용 섞인 상태입니다. 실제 큐브의 상태가 아닙니다.'});
  $('gear-solve').addEventListener('click',()=>{if(selects.some(s=>s.value==='')){$('gear-message').textContent='모든 조각의 색 조합을 입력하세요.';return}let vals=selects.map(s=>+s.value);if(new Set(vals).size!==pts.length){$('gear-message').textContent='같은 조각을 두 번 입력했습니다. 각 색 조합이 한 번씩만 나오는지 확인하세요.';return}current=String.fromCharCode(...vals.map(v=>65+v));let sol=solve(current);if(!sol){$('gear-message').textContent='일반형 기어 큐브의 가능한 위치 상태와 일치하지 않습니다. 고정 코너와 입력 색상을 확인하세요.';return}seq=sol;step=0;phase=0;twistCount=0;$('gear-message').textContent='위치 풀이 계산 완료 · '+seq.length+'회 반회전. 톱니 방향은 이후 실물로 확인합니다.';render();$('gear-result').scrollIntoView({behavior:'smooth'})});
  $('gear-prev').addEventListener('click',()=>{step=Math.max(0,step-1);render()});$('gear-next').addEventListener('click',()=>{step=Math.min(seq.length,step+1);render()});
  $('gear-twist').addEventListener('click',()=>{twistCount++;renderPhase()});$('gear-ok').addEventListener('click',()=>{phase++;twistCount=0;renderPhase()});$('gear-back').addEventListener('click',()=>{phase=0;twistCount=0;step=Math.max(0,seq.length-1);render()});
  $('gear-photo').addEventListener('change',e=>{let list=$('gear-photos');list.replaceChildren();Array.from(e.target.files).slice(0,6).forEach(f=>{let u=URL.createObjectURL(f),im=el('img');im.alt='입력 참고용 큐브 사진';im.onload=()=>URL.revokeObjectURL(u);im.src=u;list.append(im)})});
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded',init);else init();
 })(typeof window==='undefined'?globalThis:window);
