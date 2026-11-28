@@ -7,7 +7,7 @@
 <title>큐브 도우미</title>
 <meta name="description" content="카메라로 큐브를 찍고 3D 풀이를 따라 하세요.">
 <meta name="theme-color" content="#FBF9F5">
-<link rel="stylesheet" href="css/style.css?v=guide5">
+<link rel="stylesheet" href="css/style.css?v=face7">
 <script src="isolation.js"></script>
 </head>
 <body>
@@ -138,8 +138,9 @@
 
       <div class="tabpane active" data-pane="paint">
         <p class="hint" id="paintHint"></p>
-        <div class="palette" id="palette"></div>
-        <div id="net" dir="ltr"></div>
+        <section id="faceEditor" class="face-editor" aria-label="면별 색상 수정"></section>
+        <details class="full-net" id="fullNet"><summary>전체 전개도로 색상 수정</summary><div class="palette" id="palette"></div>
+        <div id="net" dir="ltr"></div></details>
         <div class="row">
           <button class="btn" id="btnScramble"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.6"/></svg><span data-i18n="btn.scramble">Random scramble</span></button>
           <button class="btn" id="btnReset"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4.2h4.2"/></svg><span data-i18n="btn.reset">Reset</span></button>
@@ -149,7 +150,7 @@
 
       <div class="tabpane" data-pane="scan" id="scan">
         <div class="scan-steps"></div><div class="scan-guide"></div><p class="scan-safety">밝은 곳에서 한 면을 정면으로 맞추세요. 층을 돌리지 말고 큐브 전체를 돌려 주세요.</p>
-        <div class="scan-head"><b class="scan-title"></b><p class="scan-instr"></p></div>
+        <div class="scan-head"><b class="scan-title"></b><p class="scan-instr"></p><button type="button" class="btn btn-edit-face">이 면 색상 수정</button></div>
         <div class="scan-body">
           <canvas class="scan-canvas" width="480" height="480" dir="ltr"></canvas>
           <div class="scan-side">
@@ -224,7 +225,8 @@
 <script defer src="js/core/net-editor.js?v=4c3c3fa1"></script>
 <script defer src="js/topbar.js?v=gear3"></script>
 <script defer src="js/core/poly-camera.js?v=6"></script>
-<script defer src="js/app.js?v=guide6"></script>
+<script defer src="js/core/face-editor.js?v=1"></script>
+<script defer src="js/app.js?v=face7"></script>
 
 
 <!--/seo:scripts-->

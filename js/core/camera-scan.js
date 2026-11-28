@@ -90,12 +90,13 @@
     this.ui.prev.addEventListener('click', function () { self.goto(self.step - 1); });
     this.ui.next.addEventListener('click', function () { self.goto(self.step + 1); });
     this.guide=q('.scan-guide'); this.review=q('.scan-review'); this.timerBtn=q('.btn-timer'); this.clipControls=q('.clip-controls'); this.clipSeek=q('.clip-seek'); this.clipTime=q('.clip-time');
-    this.review.addEventListener('click',function(){ document.querySelector('.tab[data-tab="paint"]').click(); document.querySelector('.input-card').scrollIntoView({behavior:'smooth'}); });
+    function editFace(){if(self.opts.onEditFace)self.opts.onEditFace(self.step);}
+    this.review.addEventListener('click',editFace);q('.btn-edit-face').addEventListener('click',editFace);
     this.timerBtn.addEventListener('click',function(){if(!self.stream)return; if(self.timer){self.cancelTimer();return;} var step=self.step, left=3; self.timerBtn.textContent=left+'…'; self.timer=setInterval(function(){if(self.step!==step||!self.stream){self.cancelTimer();return;} if(--left<=0){self.cancelTimer(); self.capture();}else self.timerBtn.textContent=left+'…';},1000);});
     q('.scan-video-file').addEventListener('change',function(){var f=this.files[0];if(f)self.loadClip(f);this.value='';});
     this.clipSeek.addEventListener('input',function(){if(self.clip){self.clip.pause();self.clip.currentTime=Number(this.value);}});
     q('.clip-play').addEventListener('click',function(){if(self.clip){if(self.clip.paused)self.clip.play().catch(function(){});else self.clip.pause();}});
-    this.ui.reset.addEventListener('click', function () { self.samples = {}; self.done = {}; self.review.hidden=true; self.goto(0); self.msg('scan.msg.cleared'); });
+    this.ui.reset.addEventListener('click', function () { self.samples = {}; self.done = {}; if(self.opts.onReset)self.opts.onReset(); self.review.hidden=true; self.goto(0); self.msg('scan.msg.cleared'); });
     this.renderSteps(); this.goto(0); this.draw();
     if (I) this._offI18n = I.onChange(function () { self.renderSteps(); self.draw(); });
   }

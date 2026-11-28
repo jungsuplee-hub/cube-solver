@@ -11,7 +11,7 @@
   var lazy = {
     share: function () { return CL.loadScript('js/core/share-code.js'); },
     audio: function () { return CL.loadScript('js/core/audio.js'); },
-    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=6').then(function(){return CL.loadScript('js/core/camera-scan.js?v=guide6');}); }); }
+    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/scan-guide.js?v=6').then(function(){return CL.loadScript('js/core/camera-scan.js?v=face7');}); }); }
   };
   var SHARE_RE = /(^#|&)s=/;
   // shared position (#p=cube4&s=…, js/core/share-code.js): the fragment's puzzle wins, the position is applied after boot
@@ -88,6 +88,7 @@
   })();
   // 当前谜题上下文
   var P, graph, view, player, editor, scan, holds, hold, editorState, lastScramble = null, solution = null, solMeta = null;
+  var faceEditor=null, manualEdits={};
   var solverCache = {}, speedTouched = false, mode = 'solve';
   var scanTemplate = $('scan').cloneNode(true);
   var NO_SCAN = { destroy: function () {}, stopCamera: function () {}, stream: null };
@@ -111,6 +112,7 @@
     if (active) cancelSolve();   // 换谜题：终止进行中的求解
     unmount();
     P = CL.getPuzzle(id);
+    manualEdits={}; faceEditor=null;
     if(P.twisty && !P.cameraPlan && CL.polyCameraPlan) P.cameraPlan=CL.polyCameraPlan(P);
     document.body.dataset.puzzle = id; document.body.dataset.solverReady = '';
     TB.setPuzzle(id);
@@ -133,6 +135,8 @@
     view.setAutoRotate($('autoRotate').checked);
     editor = new CL.NetEditor($('net'), $('palette'), P, { onChange: onEdit, onPaint: function (i, c) { audio.paint(Math.max(0, Object.keys(P.colors).indexOf(c))); } });
     // 没有扫描计划的谜题（金字塔 / 斜转）：隐藏「摄像头 / 照片」选项卡
+    faceEditor=new CL.FaceEditor($('faceEditor'),P,{getState:function(){return editor.getState();},setColor:function(i,c){var st=editor.getState();st[i]=c;editor.setState(st);},onBack:function(i){document.querySelector('.tab[data-tab="scan"]').click();startScan().then(function(sc){if(sc&&sc.goto)sc.goto(i);});}});
+    $('fullNet').open=!P.cameraPlan;
     syncSchemeUI(); if (lettersCb && lettersCb.checked) { document.body.classList.add('letters-on'); if (view.setLetters) view.setLetters(true); }
     var scanTab = document.querySelector('.tab[data-tab="scan"]');
     scanTab.hidden = !P.cameraPlan;
@@ -183,13 +187,13 @@
   }
 
   // ---------------------------------------------------------------- 编辑器
-  function onEdit(s) { editorState = s; lastScramble = null; showInput(); }
+  function onEdit(s) { if(scan!==NO_SCAN && scan && editorState) s.forEach(function(c,i){if(c!==editorState[i])manualEdits[i]=c;}); editorState = s; lastScramble = null; if(faceEditor)faceEditor.refresh(); showInput(); }
   function showInput() {
     solution = null; solMeta = null; $('solutionBox').hidden = true;
     player.load({ start: editorState, moves: [] });
     validateNow(false);
   }
-  function setEditor(s, scr) { editor.setState(s, true); editorState = s.slice(); lastScramble = scr || null; showInput(); }
+  function setEditor(s, scr, fromScan) { if(!fromScan)manualEdits={}; editor.setState(s, true); editorState = s.slice(); lastScramble = scr || null; if(faceEditor)faceEditor.refresh(); showInput(); }
 
   // 校验（错误来自 P.validate().issues：键 + 参数，颜色/位置在这里本地化）
   var lastLoud = false, lastErr = null;
@@ -366,7 +370,7 @@
   }
   $('btnScramble').addEventListener('click', scramble);
   $('btnReset').addEventListener('click', function () { setEditor(P.solvedState()); });
-  $('btnClear').addEventListener('click', function () { editor.clear(); });
+  $('btnClear').addEventListener('click', function () { editor.clear(); manualEdits={}; });
   $('btnFormulaRandom').addEventListener('click', function () { $('formula').value = P.format(P.randomScramble()); });
   $('btnApplyFormula').addEventListener('click', function () {
     var m = $('formulaMsg');
@@ -384,11 +388,13 @@
     return lazy.scan().then(function () {
       if (P !== myP || scan !== NO_SCAN) return scan;
       scan = new CL.CameraScan($('scan'), P, {
+        onEditFace: function(i){document.querySelector('.tab[data-tab="paint"]').click();if(faceEditor){faceEditor.selectFace(i);$('faceEditor').scrollIntoView({behavior:'smooth',block:'start'});}},
+        onReset: function(){manualEdits={};},
         onResult: function (res, allDone) {
           audio.capture(allDone);
           var s = editor.getState();
-          Object.keys(res).forEach(function (i) { s[i] = res[i]; });
-          setEditor(s);
+          Object.keys(res).forEach(function (i) { if(!Object.prototype.hasOwnProperty.call(manualEdits,i))s[i] = res[i]; });
+          setEditor(s,null,true);
         }
       });
       return scan;
@@ -400,7 +406,7 @@
       document.querySelectorAll('.tab').forEach(function (x) { x.classList.toggle('active', x === tb); });
       document.querySelectorAll('.tabpane').forEach(function (p) { p.classList.toggle('active', p.dataset.pane === tb.dataset.tab); });
       if (tb.dataset.tab === 'scan') startScan();
-      else if (scan.stream) scan.stopCamera();
+      else {if (scan.stream) scan.stopCamera(); if(tb.dataset.tab==='paint'&&faceEditor)faceEditor.refresh();}
     });
     // warm the scan module as soon as the visitor heads for the tab
     if (tb.dataset.tab === 'scan') ['pointerenter', 'focus', 'touchstart'].forEach(function (ev) { tb.addEventListener(ev, function () { lazy.scan().catch(function () {}); }, { passive: true }); });
@@ -517,7 +523,7 @@
     schemeSel.value = CL.getScheme();
     schemeSel.addEventListener('change', function () {
       CL.setScheme(schemeSel.value); CL.applyScheme(P);
-      editor.refreshColors(); player._emit(); setHold(hold.id); relabelSelects(); validateNow(false);
+      editor.refreshColors(); if(faceEditor)faceEditor.render(); player._emit(); setHold(hold.id); relabelSelects(); validateNow(false);
       if (scan && scan.relabel) scan.relabel();
     });
   }
