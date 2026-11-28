@@ -1,0 +1,90 @@
+/* Camera orientation guide: rigid-body rotation, never a layer turn. */
+(function(){
+'use strict';
+var CL=window.CubeLab,T=window.THREE;
+var names={F:'앞면',R:'오른쪽 면',B:'뒷면',L:'왼쪽 면',U:'윗면',D:'아랫면',BL:'뒤 왼쪽 면',BR:'뒤 오른쪽 면',FL:'아래 앞 왼쪽 면',FR:'아래 앞 오른쪽 면',DL:'아래 왼쪽 면',DR:'아래 오른쪽 면'};
+var colors={W:'흰색',Y:'노란색',G:'초록색',B:'파란색',R:'빨간색',O:'주황색',P:'보라색',K:'분홍색',A:'연두색',C:'하늘색',E:'크림색',S:'회색'};
+var standard={F:'U',R:'U',B:'U',L:'U',U:'B',D:'F'};
+var vec=a=>new T.Vector3(...a);
+function element(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e;}
+function faceName(id){return names[id]||id;}
+function topOf(p){return p.top||standard[p.face];}
+function pose(P,p){
+ var n=vec(P.faces.find(f=>f.id===p.face).normal).normalize(), u=vec(P.faces.find(f=>f.id===topOf(p)).normal).normalize();
+ u.addScaledVector(n,-u.dot(n)).normalize();
+ var r=u.clone().cross(n).normalize();
+ return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(r,u,n)).invert();
+}
+function label(P,id,reference){var f=P.faces.find(f=>f.id===id);if(!f)return faceName(id);var key=P.solvedState()[f.center==null?f.stickers[0]:f.center], physical=CL.phys?CL.phys(P,key):key;
+ return faceName(id)+(reference?' · '+(colors[physical]||physical):'');}
+function mesh(P,scan){
+ var solved=P.solvedState(),isReference=!P.twisty&&P.n%2!==0, model=[],max=0, sampled={};
+ if(scan.samples&&Object.keys(scan.samples).length&&CL.colorUtil){try{sampled=CL.colorUtil.classify(P,scan.samples,{centerColor:i=>solved[i]});}catch(e){}}
+ P.faces.forEach(f=>{
+ var n=vec(f.normal), faceColor=P.colors[solved[f.stickers[0]]].hex, known=f.stickers.some(i=>sampled[i]);
+ var isPoly=!!P.stickers[f.stickers[0]].poly;
+ f.stickers.forEach(i=>{
+ var s=P.stickers[i], pts;
+ if(isPoly)pts=s.poly.map(vec);
+ else{
+ var p=vec(s.pos).addScaledVector(n,.5), up=vec(Math.abs(n.y)>.5?[0,0,1]:[0,1,0]),r=up.clone().cross(n).normalize(),u=n.clone().cross(r).normalize();
+ pts=[[-.47,-.47],[.47,-.47],[.47,.47],[-.47,.47]].map(([a,b])=>p.clone().addScaledVector(r,a).addScaledVector(u,b));
+ }
+ pts.forEach(p=>max=Math.max(max,p.length()));
+ model.push({id:f.id,n:n,pts:pts,col:sampled[i]&&P.colors[sampled[i]]?P.colors[sampled[i]].hex:faceColor,known:known});
+ });
+ });
+ // geometry labels identify faces, not their actual colors when centers are movable.
+ return {model,max};
+}
+function draw(canvas,P,m,q,active){
+ var ctx=canvas.getContext('2d'), w=canvas.width,h=canvas.height;
+ ctx.clearRect(0,0,w,h);ctx.fillStyle='#f5f8fc';ctx.fillRect(0,0,w,h);
+ // Slight top/right viewing angle: physical front remains the large face.
+ var tilt=new T.Quaternion().setFromEuler(new T.Euler(.28,-.36,0,'XYZ')), v=tilt.multiply(q.clone()),scale=Math.min(w,h)*.40/m.max;
+ var visible=m.model.filter(s=>s.n.clone().applyQuaternion(v).z>.005).map(s=>({s,p:s.pts.map(p=>p.clone().applyQuaternion(v))}));
+ visible.sort((a,b)=>a.p.reduce((z,p)=>z+p.z,0)/a.p.length-b.p.reduce((z,p)=>z+p.z,0)/b.p.length);
+ var centers={};
+ visible.forEach(o=>{ctx.beginPath();o.p.forEach((p,i)=>{var x=w/2+p.x*scale,y=h/2-p.y*scale;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=o.s.col;ctx.fill();ctx.strokeStyle='#253246';ctx.lineWidth=1.5;ctx.stroke();
+ var c=centers[o.s.id]||(centers[o.s.id]={x:0,y:0,n:0,z:o.s.n.clone().applyQuaternion(v).z});
+ o.p.forEach(p=>{c.x+=w/2+p.x*scale;c.y+=h/2-p.y*scale;c.n++});
+ });
+ Object.entries(centers).forEach(([id,c])=>{if(c.z<.24)return;var x=c.x/c.n,y=c.y/c.n,txt=faceName(id);ctx.font='bold 13px system-ui';var tw=ctx.measureText(txt).width+14;ctx.fillStyle=id===active?'#16375d':'#ffffffed';ctx.beginPath();ctx.roundRect(x-tw/2,y-12,tw,24,8);ctx.fill();ctx.fillStyle=id===active?'white':'#1e324b';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y);});
+}
+CL.renderScanGuide=function(scan){
+ var P=scan.P, step=scan.step, plan=scan.plan, s=plan[step], target=pose(P,s), before=step?plan[step-1]:s, prior=pose(P,before), initial=pose(P,plan[0]), m=mesh(P,scan);
+ var ref=!P.twisty && P.n%2!==0; var top=topOf(s);
+ var wrap=scan.guide;wrap.replaceChildren();wrap.classList.add('guide-rich');
+ if(scan._guideRAF)cancelAnimationFrame(scan._guideRAF);
+ var headline=element('div','guide-headline'), h=element('strong','','STEP '+(step+1)+' / '+plan.length+' · '+faceName(s.face)+' 촬영'), counter=element('span','guide-count',Object.keys(scan.done).length+'/'+plan.length+' 완료');headline.append(h,counter);wrap.append(headline);
+ var progress=element('div','guide-progress');for(var j=0;j<plan.length;j++){var dot=element('span',scan.done[j]?'done':j===step?'current':'');progress.append(dot);}wrap.append(progress);
+ var instruction;
+ if(step===0){instruction=ref?'흰색 중심을 위쪽에, 초록색 중심을 카메라 쪽에 놓으세요.':'먼저 기준 앞면을 정하고 아래 그림과 같은 방향으로 잡으세요.'; if(P.twisty)instruction=s.instruction;}
+ else if(!P.twisty||P.id==='skewb'){
+ if(step<4)instruction='윗면은 그대로 두고 오른쪽 면이 카메라를 향할 때까지 큐브 전체를 돌리세요. 방금 찍은 면은 왼쪽으로 이동합니다.';
+ else if(s.face==='U')instruction='처음 자세(앞면을 카메라 쪽)로 돌아간 후, 윗면을 카메라 쪽으로 기울이세요.';
+ else instruction='처음 자세로 돌아간 후, 아랫면을 카메라 쪽으로 들어 올려 보여 주세요.';
+ }else instruction='방금 찍은 면에서 아래 애니메이션처럼 큐브 전체를 움직여 '+faceName(s.face)+'이 카메라를 향하게 하세요. '+faceName(top)+'과 만나는 변을 화면 위쪽에 두세요.';
+ if(step>0&&scan.done[step])instruction='이미 촬영한 면입니다. 기준 방향을 다시 맞춘 뒤 다시 촬영할 수 있습니다.';
+ wrap.append(element('p','guide-instruction',instruction));
+ var poses=element('div','guide-poses'),makePanel=(title,q,active)=>{var card=element('div','guide-pose'),can=document.createElement('canvas');can.width=240;can.height=184;can.setAttribute('aria-label',title);card.append(element('span','guide-pose-title',title),can);draw(can,P,m,q,active);poses.append(card);return can;};
+ makePanel(step?'이전 촬영 자세':'시작 자세',prior,before.face);
+ poses.append(element('div','guide-direction',step?'→':'＝'));
+ var canvas=makePanel('촬영할 자세 · '+faceName(s.face),target,s.face);wrap.append(poses);
+ var details=element('div','guide-reference');
+ details.append(element('span','','카메라를 향할 면: '+label(P,s.face,ref)),element('span','','화면 위쪽 기준: '+label(P,top,ref)));
+ wrap.append(details);
+ if(!ref)wrap.append(element('small','guide-note','그림의 색은 면을 구분하는 기준입니다. 섞인 큐브의 실제 색과 다를 수 있습니다. 촬영한 면은 인식 색상으로 표시합니다.'));
+ var button=element('button','btn guide-replay',step?'▶ 전체 큐브 회전 다시 보기':'▶ 잡는 자세 다시 보기');button.type='button';wrap.append(button);
+ function animate(){
+ if(scan._guideRAF)cancelAnimationFrame(scan._guideRAF);
+ var frames=step&&(!P.twisty||P.id==='skewb')&&step>=4?[prior,initial,target]:[prior,target], start=performance.now(),duration=step?2400:900;
+ function tick(now){if(scan.destroyed||!canvas.isConnected)return;var t=Math.max(0,Math.min(1,(now-start)/duration)),z=t*(frames.length-1),i=Math.min(frames.length-2,Math.floor(z)),f=z-i;f=f*f*(3-2*f);var q=frames[i].clone().slerp(frames[i+1],f);draw(canvas,P,m,q,s.face);if(t<1)scan._guideRAF=requestAnimationFrame(tick);}
+ scan._guideRAF=requestAnimationFrame(tick);
+ }
+ button.addEventListener('click',animate);
+ if(step&&!matchMedia('(prefers-reduced-motion: reduce)').matches)animate();
+ wrap.append(element('p','guide-tip','⚠ 조각이나 한 줄을 돌리는 것이 아닙니다. 양손으로 큐브 전체를 움직인 다음, 정면을 촬영 격자에 맞추세요.'));
+ scan.review.hidden=!scan.allDone();
+};
+})();

@@ -82,7 +82,7 @@
     return iconCache[id];
   }
   function puzzleName(id, t) { var m = /^cube(\d+)$/.exec(id); return m ? t('puzzle.cubeN', { n: m[1] }) : t('puzzle.' + id); }
-  var SHORT = { en: 'EN', 'zh-Hans': '简', 'zh-Hant': '繁', es: 'ES', ar: 'AR', pt: 'PT', id: 'ID', ms: 'MS', fr: 'FR', ja: 'JA', ru: 'RU', de: 'DE' };
+  var SHORT = { ko:'KO', en: 'EN', 'zh-Hans': '简', 'zh-Hant': '繁', es: 'ES', ar: 'AR', pt: 'PT', id: 'ID', ms: 'MS', fr: 'FR', ja: 'JA', ru: 'RU', de: 'DE' };
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
   // ---------------------------------------------------------------- markup (shared by the build and the browser)
@@ -93,7 +93,7 @@
     return R.PUZZLES.map(function (id) {
       return '<a role="menuitem" tabindex="-1" data-pid="' + id + '" href="' + R.path(lang, id) + '"' + (id === cur ? ' aria-current="true"' : '') + '>' +
         puzzleIcon(id) + '<span>' + esc(puzzleName(id, t)) + '</span></a>';
-    }).join('');
+    }).join('') + '<a role="menuitem" tabindex="-1" href="gear.html">⚙ <span>기어 큐브 (수동)</span></a>';
   }
   function langItems(lang, pagePz, langs, R) {
     return langs.map(function (L) {

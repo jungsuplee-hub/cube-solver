@@ -130,7 +130,7 @@
   };
   CameraScan.prototype.cancelTimer=function(){if(this.timer)clearInterval(this.timer); this.timer=null; if(this.timerBtn)bindText(this.timerBtn,'guide.timer');};
   CameraScan.prototype.updateGuide=function(){
-    if(!this.guide)return; var face=this.plan[this.step].face, top={F:'U',R:'U',B:'U',L:'U',U:'B',D:'F'}[face], sym={F:'◎',R:'↶',B:'↶',L:'↶',U:'↘',D:'↗'}[face], self=this;
+    if(!this.guide)return; if(CL.renderScanGuide){CL.renderScanGuide(this);return;} var face=this.plan[this.step].face, top={F:'U',R:'U',B:'U',L:'U',U:'B',D:'F'}[face], sym={F:'◎',R:'↶',B:'↶',L:'↶',U:'↘',D:'↗'}[face], self=this;
     if(this.plan[this.step].poly)top=this.plan[this.step].top;
     var col=function(f){var st=self.plan.find(function(p){return p.face===f;});return st?self.P.colors[self.P.solvedState()[st.center]].hex:'#ddd';};
     this.guide.replaceChildren();
@@ -269,7 +269,7 @@
     this.goto(nxt >= 0 ? nxt : this.step); if(this.allDone() && this.stream)this.stopCamera();
     return result;
   };
-  CameraScan.prototype.destroy = function () { this.stopCamera(); this.closeClip(); this.destroyed = true; if (this._offI18n) this._offI18n(); };
+  CameraScan.prototype.destroy = function () { this.stopCamera(); this.closeClip(); if(this._guideRAF)cancelAnimationFrame(this._guideRAF); this.destroyed = true; if (this._offI18n) this._offI18n(); };
   CameraScan.prototype.allDone = function () { return Object.keys(this.done).length === this.plan.length; };
   CameraScan.prototype.result = function () {
     var solved = this.P.solvedState(), P = this.P;
