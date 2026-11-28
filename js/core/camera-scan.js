@@ -51,8 +51,8 @@
     opts = opts || {};
     var keys = Object.keys(P.colors), refs = {};
     keys.forEach(function (k) { var ph = CL.phys ? CL.phys(P, k) : k; refs[k] = rgb2lab((P.id==='megaminx'?null:TYPICAL[ph]) || hex2rgb(P.colors[k].hex)); });
-    var known = {};
-    P.stickers.forEach(function (s, i) { if (s.locked && samples[i] && opts.centerColor) { known[i] = opts.centerColor(i); refs[known[i]] = rgb2lab(samples[i]); } });
+    var known = {}; Object.keys(opts.refs||{}).forEach(function(k){if(refs[k])refs[k]=rgb2lab(opts.refs[k]);});
+    P.stickers.forEach(function (s, i) { if ((s.locked || (opts.fixed && opts.fixed[i])) && samples[i] && opts.centerColor) { known[i] = opts.centerColor(i); refs[known[i]] = rgb2lab(samples[i]); } });
     var ids = Object.keys(samples).map(Number), labs = {}, res = {};
     ids.forEach(function (i) { labs[i] = rgb2lab(samples[i]); });
     Object.keys(known).forEach(function (i) { res[i] = known[i]; });
@@ -76,13 +76,18 @@
 
   function CameraScan(rootEl, P, opts) {
     this.P = P; this.opts = opts || {}; this.el = rootEl;
-    this.plan = P.cameraPlan; this.step = 0; this.samples = {}; this.done = {}; this.photos = {};
+    this.plan = P.cameraPlan; this.step = 0; this.samples = {}; this.done = {}; this.photos = {}; this.confirmedRefs={}; this.pendingConfirm=null;
     this.gridFrac = 0.72; this.tracking=true; this.trackResult=null; this.trackAt=0; this.trackTemplates={}; this.trackPrior=null; this.trackMotion=false; this.source = null; this.stream = null; this.clip=null; this.timer=null; this.clipUrl=null;
     var q = function (s) { return rootEl.querySelector(s); };
     this.canvas = q('.scan-canvas'); this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true; this.video.setAttribute('playsinline', '');
     this.ui = { steps: q('.scan-steps'), title: q('.scan-title'), instr: q('.scan-instr'), msg: q('.scan-msg'), cam: q('.btn-cam'), shot: q('.btn-shot'), file: q('.scan-file'), grid: q('.scan-gridsize'), prev: q('.btn-scan-prev'), next: q('.btn-scan-next'), reset: q('.btn-scan-reset') };
     var self = this;
+    this.confirmBtn=q('.scan-confirm-color');this.confirmDialog=q('.scan-color-dialog');
+    this.confirmBtn.addEventListener('click',function(){self.beginConfirm();});
+    q('.scan-confirm-cancel').addEventListener('click',function(){self.cancelConfirm();self.draw();});
+    q('.scan-confirm-save').addEventListener('click',function(){self.saveConfirm();});
+    this.confirmDialog.addEventListener('cancel',function(e){e.preventDefault();self.cancelConfirm();self.draw();});
     this.quality=q('.scan-quality');this.autoFit=q('.scan-auto-fit');this.autoFit.checked=true;this.autoFit.addEventListener('change',function(){self.tracking=self.autoFit.checked;self.trackAt=0;self.trackPrior=null;self.draw();});
     this.ui.cam.addEventListener('click', function () { self.stream ? self.stopCamera() : self.startCamera(); });
     this.ui.shot.addEventListener('click', function () { self.capture(); });
@@ -97,7 +102,7 @@
     q('.scan-video-file').addEventListener('change',function(){var f=this.files[0];if(f)self.loadClip(f);this.value='';});
     this.clipSeek.addEventListener('input',function(){if(self.clip){self.clip.pause();self.clip.currentTime=Number(this.value);}});
     q('.clip-play').addEventListener('click',function(){if(self.clip){if(self.clip.paused)self.clip.play().catch(function(){});else self.clip.pause();}});
-    this.ui.reset.addEventListener('click', function () { self.samples = {}; self.done = {}; self.photos = {}; if(self.opts.onReset)self.opts.onReset(); self.review.hidden=true; self.goto(0); self.msg('scan.msg.cleared'); });
+    this.ui.reset.addEventListener('click', function () { self.samples = {}; self.done = {}; self.photos = {}; self.confirmedRefs={}; self.cancelConfirm(); if(self.opts.onReset)self.opts.onReset(); self.review.hidden=true; self.goto(0); self.msg('scan.msg.cleared'); });
     this.renderSteps(); this.goto(0); this.draw();
     if (I) this._offI18n = I.onChange(function () { self.renderSteps(); self.draw(); });
   }
@@ -121,9 +126,9 @@
     });
   };
   /** 配色方案改变：刷新步骤圆点、标题与说明 */
-  CameraScan.prototype.relabel = function () { if (!this.destroyed) this.goto(this.step || 0); };
+  CameraScan.prototype.relabel = function () { this.confirmedRefs={}; if (!this.destroyed) this.goto(this.step || 0); };
   CameraScan.prototype.goto = function (i) {
-    this.cancelTimer(); this.trackAt=0;this.trackPrior=null;this.trackResult=null;this.trackMotion=false;this.stableSince=0; this.step = Math.max(0, Math.min(this.plan.length - 1, i));
+    this.cancelConfirm(); this.cancelTimer(); this.trackAt=0;this.trackPrior=null;this.trackResult=null;this.trackMotion=false;this.stableSince=0; this.step = Math.max(0, Math.min(this.plan.length - 1, i));
     var s = this.plan[this.step];
     var step = this.step, n = this.plan.length;
     bindText(this.ui.title, function () { return T('scan.stepTitle', { i: step + 1, n: n, title: s.title }); });
@@ -169,14 +174,14 @@
       });
   };
   CameraScan.prototype.stopCamera = function () {
-    this.cancelTimer(); if(this.timerBtn)this.timerBtn.disabled=true; if (this.stream) this.stream.getTracks().forEach(function (t) { t.stop(); });
+    this.cancelConfirm(); this.cancelTimer(); if(this.timerBtn)this.timerBtn.disabled=true; if (this.stream) this.stream.getTracks().forEach(function (t) { t.stop(); });
     this.trackAt=0;this.trackPrior=null;this.trackResult=null;this.stableSince=0;this.stream = null; this.video.srcObject=null; if (this.source === this.video) this.source = null; this.ui.shot.disabled=!this.source;
     bindText(this.ui.cam, 'scan.camOn'); this.draw();
   };
   CameraScan.prototype._loop = function () {
     var self = this;
     if (!this.stream || this.destroyed) return;
-    if(!this._lastDraw || performance.now()-this._lastDraw>120){this._lastDraw=performance.now();this.draw(true);}
+    if(!this.pendingConfirm&&(!this._lastDraw || performance.now()-this._lastDraw>120)){this._lastDraw=performance.now();this.draw(true);}
     requestAnimationFrame(function () { self._loop(); });
   };
   CameraScan.prototype.loadPhoto = function (file) {
@@ -197,11 +202,11 @@
   // Use the exact same independent center reading for the label, preview and capture gate.
   CameraScan.prototype.status=function(reason){if(!this.quality)return;var msg=qualityMessages[reason]||qualityMessages.notfound,c=this.centerReading;if(reason==='center'&&c)msg='촬영 불가 · '+c.expectedName+' 면 / 현재 '+c.actualName;else if(reason==='centerUnclear'&&c)msg='중심색 확인 불가 · '+c.expectedName+' 중심을 선명하게 보여 주세요.';else if(['ready','manual','large'].includes(reason)&&c)msg='중심 '+c.expectedName+' 확인 · 촬영 가능';if(this.quality.dataset.state===reason&&this.quality.textContent===msg)return;this.quality.dataset.state=reason;this.quality.textContent=msg;};
   function fixedCenter(P,plan){return (/^cube\d+$/.test(P.id)&&P.stickers[plan.center]&&P.stickers[plan.center].locked)||P.id==='megaminx';}
-  function readCenter(P,plan,rows){
+  function readCenter(P,plan,rows,calibrated){
     if(!fixedCenter(P,plan))return null;
     var expected=P.solvedState()[plan.center],idx=plan.cells.indexOf(plan.center),row=rows[idx],name=k=>centerNames[CL.phys?CL.phys(P,k):k]||k,reading={expected:expected,expectedName:name(expected),actual:null,actualName:'확인 불가',uncertain:true};
     if(!row||!row.rgb||row.rgb.some(v=>!Number.isFinite(v)))return reading;
-    var rgb=row.rgb,lab=rgb2lab(rgb),rank=Object.keys(P.colors).map(function(k){var ph=CL.phys?CL.phys(P,k):k,refs=[hex2rgb(P.colors[k].hex)];if(P.id!=='megaminx'&&TYPICAL[ph])refs.push(TYPICAL[ph]);return [k,Math.min(...refs.map(r=>dist(lab,rgb2lab(r))))];}).sort((a,b)=>a[1]-b[1]);
+    var rgb=row.rgb,lab=rgb2lab(rgb),rank=Object.keys(P.colors).map(function(k){var ph=CL.phys?CL.phys(P,k):k,refs=[hex2rgb(P.colors[k].hex)];if(P.id!=='megaminx'&&TYPICAL[ph])refs.push(TYPICAL[ph]);if(calibrated&&calibrated[k])refs=[calibrated[k]];return [k,Math.min(...refs.map(r=>dist(lab,rgb2lab(r))))];}).sort((a,b)=>a[1]-b[1]);
     var best=rank[0],physical=CL.phys?CL.phys(P,best[0]):best[0],max=Math.max(...rgb),min=Math.min(...rgb);
     reading.actual=best[0];reading.actualName=name(best[0]);
     // Ambiguity is NOT a pass. Do not learn a center reference from an unverified scan.
@@ -222,7 +227,7 @@
   CameraScan.prototype.checkSamples=function(plan,rows,reason){
     this.centerReading=null;
     if(!['ready','manual','large'].includes(reason))return reason;
-    var c=this.centerReading=readCenter(this.P,plan,rows);
+    var c=this.centerReading=readCenter(this.P,plan,rows,this.confirmedRefs);
     if(c){if(c.uncertain)return 'centerUnclear';if(c.actual!==c.expected)return 'center';}
     if(reason==='ready'){
       var dark=rows.filter(x=>Math.max(...x.rgb)<58).length,uneven=rows.filter(x=>x.spread>90).length;
@@ -235,23 +240,59 @@
     var ctx=this.ctx,S=this.canvas.width,plan=this.plan[this.step],F=CL.faceTracker,has=this.rawFrame();
     var M=this.trackTemplates[this.step]||(this.trackTemplates[this.step]=F.template(plan));var a=has?this.analyze(false):{t:{x:.5,y:.5,sx:this.gridFrac,sy:this.gridFrac,angle:0,shear:0},M,reason:'empty',tracked:false};
     var rows=has?F.sample(ctx,M,a.t):M.polys.map((p,i)=>{var pt=F.map(a.t,M.centers[i]);return {pts:p.map(v=>F.map(a.t,v).map(z=>z*S)),x:pt[0]*S,y:pt[1]*S};});
-    var reason=has?this.checkSamples(plan,rows,a.reason):'empty';if(!has)this.centerReading=null;this.status(reason);this.ui.shot.disabled=!has||!this.canCapture(reason);if(this.timerBtn)this.timerBtn.disabled=!this.stream||(!this.timer&&!this.canCapture(reason));
-    var preview=null;if(has&&(a.tracked||a.reason==='manual'||a.reason==='large')){var smp={};plan.cells.forEach((si,k)=>smp[si]=rows[k].rgb);preview=classify(this.P,smp,{});if(this.centerReading)preview[plan.center]=this.centerReading.uncertain?null:this.centerReading.actual;}
+    var reason=has?this.checkSamples(plan,rows,a.reason):'empty';if(!has)this.centerReading=null;this.status(reason);this.ui.shot.disabled=!has||!this.canCapture(reason)||!!this.pendingConfirm;this.confirmBtn.hidden=!(has&&this.centerReading&&['center','centerUnclear','ready','manual','large'].includes(reason));this.confirmBtn.textContent=reason==='center'||reason==='centerUnclear'?'실제 중심색 확인':'중심색 다시 확인';if(this.timerBtn)this.timerBtn.disabled=!this.stream||(!this.timer&&!this.canCapture(reason));
+    var preview=null;if(has&&(a.tracked||a.reason==='manual'||a.reason==='large')){var smp={};plan.cells.forEach((si,k)=>smp[si]=rows[k].rgb);preview=classify(this.P,smp,{refs:this.calibrationRefs()});if(this.centerReading)preview[plan.center]=this.centerReading.uncertain?null:this.centerReading.actual;}
     if(!has){ctx.fillStyle='#b4b4ae';ctx.font='18px system-ui';ctx.textAlign='center';fillFit(ctx,T('scan.canvas.empty'),S/2,S/2,S-40);}
     ctx.lineWidth=2.5;ctx.strokeStyle=(reason==='center'||reason==='centerUnclear')?'#ff6262':reason==='ready'?'#4ee88a':a.tracked?'#ffc44f':'rgba(255,255,255,.95)';ctx.shadowColor='#111';ctx.shadowBlur=3;
     rows.forEach(p=>{ctx.beginPath();p.pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.stroke();});ctx.shadowBlur=0;
     if(preview){var self=this;rows.forEach((p,i)=>{var key=preview[plan.cells[i]],col=key?self.P.colors[key].hex:'#626262';ctx.beginPath();ctx.arc(p.x,p.y,Math.max(3,Math.min(8,a.t.sx*S/(plan.grid||5)*.10)),0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle=p.spread>90?'#ffb000':'#111';ctx.lineWidth=2;ctx.stroke();});}
     ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+(plan.poly&&plan.topColor?' · 위쪽 '+plan.topColor:''),S/2,20,S-20);
   };
+  CameraScan.prototype.cancelConfirm=function(){
+    this.pendingConfirm=null;if(this.confirmDialog&&this.confirmDialog.open)this.confirmDialog.close();
+  };
+  CameraScan.prototype.snapshot=function(){
+    if(!this.rawFrame())return null;
+    var plan=this.plan[this.step],F=CL.faceTracker,a=this.analyze(true),rows=F.sample(this.ctx,a.M,a.t),reason=this.checkSamples(plan,rows,a.reason);
+    var image=document.createElement('canvas');image.width=image.height=this.canvas.width;image.getContext('2d').drawImage(this.canvas,0,0);
+    return {step:this.step,plan:plan,source:this.source,rows:rows,geometry:a.reason,reason:reason,reading:this.centerReading,t:a.t,image:image};
+  };
+  CameraScan.prototype.beginConfirm=function(){
+    if(this.pendingConfirm)return;
+    this.cancelTimer();if(this.clip&&this.source===this.clip)this.clip.pause();
+    var snap=this.snapshot();if(!snap||!snap.reading||!['ready','manual','large'].includes(snap.geometry)){this.draw();return;}
+    var row=snap.rows[snap.plan.cells.indexOf(snap.plan.center)],c=snap.reading,self=this,P=this.P,d=this.confirmDialog;
+    // A dark/obscured center or bad geometry cannot be repaired by naming a color.
+    if(!row||Math.max(...row.rgb)<65||row.spread>85){this.status('centerUnclear');return;}
+    if(snap.geometry==='ready'){if(snap.rows.filter(x=>Math.max(...x.rgb)<58).length>snap.rows.length*.17){this.status('dark');return;}if(snap.rows.filter(x=>x.spread>90).length>snap.rows.length*.25){this.status('glare');return;}}
+    this.pendingConfirm=snap;snap.selected=null;
+    var frame=d.querySelector('.scan-confirm-frame'),ctx=frame.getContext('2d'),scale=320/snap.image.width;
+    ctx.drawImage(snap.image,0,0,320,320);ctx.strokeStyle='#ffffff';ctx.lineWidth=3;ctx.beginPath();row.pts.forEach((v,i)=>i?ctx.lineTo(v[0]*scale,v[1]*scale):ctx.moveTo(v[0]*scale,v[1]*scale));ctx.closePath();ctx.stroke();
+    d.querySelector('.scan-confirm-info').textContent='촬영할 면: '+c.expectedName+' · 카메라 판정: '+(c.uncertain?'불확실 ('+c.actualName+' 후보)':c.actualName);
+    var sample=d.querySelector('.scan-confirm-sample');sample.replaceChildren();var dot=document.createElement('span');dot.style.background='rgb('+row.rgb.join(',')+')';dot.className='scan-confirm-swatch';sample.append(dot,document.createTextNode('가운데에서 실제로 읽은 색'));
+    var palette=d.querySelector('.scan-confirm-palette'),save=d.querySelector('.scan-confirm-save'),feedback=d.querySelector('.scan-confirm-feedback');
+    palette.replaceChildren();save.disabled=true;feedback.textContent='';Object.keys(P.colors).forEach(function(k){
+      var b=document.createElement('button'),sw=document.createElement('span');b.type='button';b.className='scan-color-choice';b.setAttribute('aria-pressed','false');sw.className='scan-confirm-swatch';sw.style.background=P.colors[k].hex;b.append(sw,document.createTextNode(centerNames[CL.phys?CL.phys(P,k):k]||k));
+      b.onclick=function(){if(self.pendingConfirm!==snap)return;snap.selected=k;palette.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));save.disabled=k!==c.expected;feedback.textContent=k===c.expected?'실제 중심색이 맞으면 저장하세요. 이 색을 이번 촬영의 보정 기준으로 사용합니다.':'선택한 색은 현재 촬영할 면과 다릅니다. 큐브를 돌려 다시 촬영하세요.';};palette.append(b);
+    });
+    this.ui.shot.disabled=true;d.showModal();
+  };
+  CameraScan.prototype.saveConfirm=function(){
+    var snap=this.pendingConfirm;if(!snap||snap.step!==this.step||snap.source!==this.source||snap.plan!==this.plan[this.step]||snap.selected!==snap.reading.expected){this.cancelConfirm();this.draw();return null;}
+    var row=snap.rows[snap.plan.cells.indexOf(snap.plan.center)];this.confirmedRefs[snap.selected]=row.rgb.slice();
+    this.cancelConfirm();return this.storeCapture(snap);
+  };
   CameraScan.prototype.capture = function () {
+    if(this.pendingConfirm)return null;
     this.cancelTimer(); if(this.clip && this.source===this.clip)this.clip.pause(); if (!this.source || !(this.source.videoWidth || this.source.naturalWidth) || (this.clip && this.clip.seeking)) { this.msg('scan.msg.needSource', true); return null; }
-    // Analyze the current raw frame, not a stale overlay. Low confidence requires manual alignment.
-    this.rawFrame();var s=this.plan[this.step],F=CL.faceTracker,a=this.analyze(true),rows=F.sample(this.ctx,a.M,a.t),reason=this.checkSamples(s,rows,a.reason);this.status(reason);
-    if(!this.canCapture(reason)){this.ui.shot.disabled=true;return null;}
-    var S=this.canvas.width,ctx=this.ctx,self=this,rgb=rows.map(x=>x.rgb),thumb=document.createElement('canvas');thumb.width=320;thumb.height=320;
-    // Rectify the same sampled face into the original centered template for photo comparison.
-    var tc=thumb.getContext('2d'),t=a.t,ang=t.angle*Math.PI/180,c=Math.cos(ang),sn=Math.sin(ang),A=t.sx*c,B=t.sx*sn,C=t.shear*c-t.sy*sn,D=t.shear*sn+t.sy*c,det=A*D-B*C,k=320*.72/S;
-    tc.fillStyle='#222';tc.fillRect(0,0,320,320);tc.setTransform(k*D/det,-k*B/det,-k*C/det,k*A/det,160-320*.72*(D*t.x-C*t.y)/det,160-320*.72*(-B*t.x+A*t.y)/det);tc.drawImage(this.canvas,0,0);tc.setTransform(1,0,0,1,0,0);this.photos[this.step]=thumb.toDataURL('image/jpeg',.82);
+    var snap=this.snapshot();if(!snap)return null;this.status(snap.reason);
+    if(!this.canCapture(snap.reason)){this.ui.shot.disabled=true;return null;}
+    return this.storeCapture(snap);
+  };
+  CameraScan.prototype.storeCapture=function(snap){
+    var s=snap.plan,rows=snap.rows,self=this,rgb=rows.map(x=>x.rgb),thumb=document.createElement('canvas');thumb.width=320;thumb.height=320;
+    var S=snap.image.width,tc=thumb.getContext('2d'),t=snap.t,ang=t.angle*Math.PI/180,c=Math.cos(ang),sn=Math.sin(ang),A=t.sx*c,B=t.sx*sn,C=t.shear*c-t.sy*sn,D=t.shear*sn+t.sy*c,det=A*D-B*C,k=320*.72/S;
+    tc.fillStyle='#222';tc.fillRect(0,0,320,320);tc.setTransform(k*D/det,-k*B/det,-k*C/det,k*A/det,160-320*.72*(D*t.x-C*t.y)/det,160-320*.72*(-B*t.x+A*t.y)/det);tc.drawImage(snap.image,0,0);tc.setTransform(1,0,0,1,0,0);this.photos[this.step]=thumb.toDataURL('image/jpeg',.82);
     s.cells.forEach(function (si, k) { self.samples[si] = rgb[k]; });
     this.done[this.step] = true;
     var result = this.result();
@@ -266,6 +307,9 @@
   };
   CameraScan.prototype.destroy = function () { this.stopCamera(); this.closeClip(); if(this._guideRAF)cancelAnimationFrame(this._guideRAF); this.destroyed = true; if (this._offI18n) this._offI18n(); };
   CameraScan.prototype.allDone = function () { return Object.keys(this.done).length === this.plan.length; };
+  CameraScan.prototype.calibrationRefs=function(){
+    var refs={},self=this,P=this.P,solved=P.solvedState();this.plan.forEach(function(p,i){if(self.done[i]&&fixedCenter(P,p)&&self.samples[p.center])refs[solved[p.center]]=self.samples[p.center];});return Object.assign(refs,this.confirmedRefs);
+  };
   CameraScan.prototype.result = function () {
     var solved = this.P.solvedState(), P = this.P;
     // 全部面扫完后：等容量聚类 + 块约束解码（偶数阶没有固定中心也适用；奇数阶用固定中心定颜色名）
@@ -273,11 +317,11 @@
     if (this.allDone() && CC && n >= 2 && 6 * n * n === N && 'WYGBRO'.split('').every(function (k) { return P.colors[k]; })) {
       try {
         var fixed = {}; P.stickers.forEach(function (s, i) { if (s.locked) fixed[i] = solved[i]; });
-        var r = CC.classifyCube(n, this.samples, { fixed: fixed, typical: typicalFor(this.P) });
+        var r = CC.classifyCube(n, this.samples, { fixed: fixed, typical: Object.assign(typicalFor(this.P),this.calibrationRefs()) });
         if (r) return r;
       } catch (e) { if (root.console) console.warn('colorCluster', e); }
     }
-    return classify(P, this.samples, { balanced: this.allDone(), centerColor: function (i) { return solved[i]; } });
+    var fixed={};this.plan.forEach(function(p){if(fixedCenter(P,p))fixed[p.center]=solved[p.center];});return classify(P, this.samples, { fixed:fixed,refs:this.calibrationRefs(),balanced: this.allDone(), centerColor: function (i) { return solved[i]; } });
   };
   CL.CameraScan = CameraScan;
   CL.colorUtil = { rgb2lab: rgb2lab, classify: classify, sampleGrid: sampleGrid, readCenter: readCenter };

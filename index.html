@@ -7,7 +7,7 @@
 <title>큐브 도우미</title>
 <meta name="description" content="카메라로 큐브를 찍고 3D 풀이를 따라 하세요.">
 <meta name="theme-color" content="#FBF9F5">
-<link rel="stylesheet" href="css/style.css?v=strictcenter14">
+<link rel="stylesheet" href="css/style.css?v=calibrate15">
 <script src="isolation.js"></script>
 </head>
 <body>
@@ -158,12 +158,12 @@
           <div class="scan-side">
             <button class="btn primary btn-cam" data-i18n="scan.camOn">Turn on camera</button>
             <button type="button" class="btn ghost btn-timer" disabled>3초 후 촬영</button><button class="btn btn-shot" disabled data-i18n="scan.capture">Capture this face</button>
-            <details class="scan-extra"><summary>사진·영상 및 촬영 설정</summary><div class="scan-extra-controls"><label class="scan-fit-label"><input type="checkbox" class="scan-auto-fit" checked> 자동 격자 맞춤 (베타)</label><button type="button" class="btn btn-edit-face">이 면 색상 수정</button><label class="btn ghost file"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 17.5 5-5 4 4 2.5-2.5 4.5 4.5"/></svg><span data-i18n="scan.upload">Upload photo</span><input type="file" accept="image/*" class="scan-file" hidden></label>
+            <button type="button" class="btn scan-confirm-color" hidden>중심색 직접 확인</button><details class="scan-extra"><summary>사진·영상 및 촬영 설정</summary><div class="scan-extra-controls"><label class="scan-fit-label"><input type="checkbox" class="scan-auto-fit" checked> 자동 격자 맞춤 (베타)</label><button type="button" class="btn btn-edit-face">이 면 색상 수정</button><label class="btn ghost file"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="m4 17.5 5-5 4 4 2.5-2.5 4.5 4.5"/></svg><span data-i18n="scan.upload">Upload photo</span><input type="file" accept="image/*" class="scan-file" hidden></label>
             <label class="btn ghost file">동영상 불러오기<input type="file" accept="video/*" class="scan-video-file" hidden></label><label class="slider"><span data-i18n="scan.gridSize">Grid size</span> <input type="range" class="scan-gridsize" min="40" max="96" value="72"></label><button class="btn ghost btn-scan-reset" data-i18n="scan.reset">Clear scan</button></div></details><div class="clip-controls" hidden><label>현재 면이 잘 보이는 장면을 선택하세요.</label><input class="clip-seek" type="range" min="0" max="1" step="0.05" value="0"><button type="button" class="btn ghost clip-play">▶ / Ⅱ</button><output class="clip-time">0.0s</output></div>
             <div class="row tight"><button class="btn ghost btn-scan-prev" data-i18n="scan.prevFace">← Previous face</button><button class="btn ghost btn-scan-next" data-i18n="scan.nextFace">Next face →</button></div>
           </div>
         </div>
-        <p class="scan-warn" hidden></p>
+        <dialog class="scan-color-dialog" aria-labelledby="scan-color-heading"><h3 id="scan-color-heading">중심색 직접 확인</h3><p class="scan-confirm-info"></p><canvas class="scan-confirm-frame" width="320" height="320" aria-label="확인할 촬영 화면"></canvas><p class="scan-confirm-sample"></p><p>실제 큐브의 가운데 조각 색을 선택하세요.</p><div class="scan-confirm-palette"></div><p class="scan-confirm-feedback" role="status"></p><div class="scan-confirm-actions"><button type="button" class="btn scan-confirm-cancel">다시 촬영</button><button type="button" class="btn primary scan-confirm-save" disabled>확인한 색으로 저장</button></div></dialog><p class="scan-warn" hidden></p>
         <p class="scan-msg" aria-live="polite"></p><button type="button" class="btn primary scan-review" hidden>촬영 완료 · 검증 및 색상 수정 →</button>
         <p class="hint" data-i18n="scan.hint">Results are filled into the “Paint” net as you go. When you are done, switch over to check them and fix any mistakes. The small dots on the image are a live preview of the recognized colors.</p>
       </div>
@@ -228,7 +228,7 @@
 <script defer src="js/core/poly-camera.js?v=6"></script>
 <script defer src="js/core/face-editor.js?v=2"></script>
 <script defer src="js/core/puzzle-picker.js?v=1"></script>
-<script defer src="js/app.js?v=strictcenter14"></script>
+<script defer src="js/app.js?v=calibrate15"></script>
 
 
 <!--/seo:scripts-->
