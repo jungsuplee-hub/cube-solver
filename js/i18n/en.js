@@ -1,4 +1,5 @@
 CubeLab.i18n.register('en', {
+  'scan.msg.allDoneN': 'All {total} faces captured. Check the colors and solve.',
   'guide.timer':'Capture in 3 seconds', 'guide.orientation':'{done}/{total} faces captured', 'guide.clipReady':'Choose a clear frame for the current face, then capture.', 'guide.clipError':'Cannot read this video.',
   'meta.title': 'Cube Solver Lab · 2×2–15×15 Rubik\'s Cube solver with graph visualization',
   'meta.description': 'A Rubik\'s Cube solver for 2×2 up to 15×15 that runs entirely in your browser: paint the colors or scan them with your camera, solve, and watch a 3D animation in sync with a sticker-permutation graph.',

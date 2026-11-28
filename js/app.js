@@ -11,7 +11,7 @@
   var lazy = {
     share: function () { return CL.loadScript('js/core/share-code.js'); },
     audio: function () { return CL.loadScript('js/core/audio.js'); },
-    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/camera-scan.js'); }); }
+    scan: function () { return CL.loadScript('js/core/color-cluster.js').then(function () { return CL.loadScript('js/core/camera-scan.js?v=poly2'); }); }
   };
   var SHARE_RE = /(^#|&)s=/;
   // shared position (#p=cube4&s=…, js/core/share-code.js): the fragment's puzzle wins, the position is applied after boot
@@ -111,6 +111,7 @@
     if (active) cancelSolve();   // 换谜题：终止进行中的求解
     unmount();
     P = CL.getPuzzle(id);
+    if(P.twisty && !P.cameraPlan && CL.polyCameraPlan) P.cameraPlan=CL.polyCameraPlan(P);
     document.body.dataset.puzzle = id; document.body.dataset.solverReady = '';
     TB.setPuzzle(id);
     // 新的 DOM 容器（丢弃旧监听）

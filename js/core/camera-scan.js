@@ -50,7 +50,7 @@
   function classify(P, samples, opts) {
     opts = opts || {};
     var keys = Object.keys(P.colors), refs = {};
-    keys.forEach(function (k) { var ph = CL.phys ? CL.phys(P, k) : k; refs[k] = rgb2lab(TYPICAL[ph] || hex2rgb(P.colors[k].hex)); });
+    keys.forEach(function (k) { var ph = CL.phys ? CL.phys(P, k) : k; refs[k] = rgb2lab((P.id==='megaminx'?null:TYPICAL[ph]) || hex2rgb(P.colors[k].hex)); });
     var known = {};
     P.stickers.forEach(function (s, i) { if (s.locked && samples[i] && opts.centerColor) { known[i] = opts.centerColor(i); refs[known[i]] = rgb2lab(samples[i]); } });
     var ids = Object.keys(samples).map(Number), labs = {}, res = {};
@@ -131,13 +131,14 @@
   CameraScan.prototype.cancelTimer=function(){if(this.timer)clearInterval(this.timer); this.timer=null; if(this.timerBtn)bindText(this.timerBtn,'guide.timer');};
   CameraScan.prototype.updateGuide=function(){
     if(!this.guide)return; var face=this.plan[this.step].face, top={F:'U',R:'U',B:'U',L:'U',U:'B',D:'F'}[face], sym={F:'◎',R:'↶',B:'↶',L:'↶',U:'↘',D:'↗'}[face], self=this;
+    if(this.plan[this.step].poly)top=this.plan[this.step].top;
     var col=function(f){var st=self.plan.find(function(p){return p.face===f;});return st?self.P.colors[self.P.solvedState()[st.center]].hex:'#ddd';};
     this.guide.replaceChildren();
     var icon=document.createElement('span');icon.className='guide-arrow';icon.textContent=sym||'◎';this.guide.append(icon);
     var diagram=document.createElement('div');diagram.className='guide-diagram';
     ['top','front'].forEach(function(k){var el=document.createElement('div');el.className='guide-face guide-'+k;el.style.background=col(k==='top'?top:face);el.textContent=k==='top'?'↑':'▦';diagram.append(el);}); this.guide.append(diagram);
     var label=document.createElement('div');label.textContent=T('guide.orientation',{done:Object.keys(this.done).length,total:this.plan.length});this.guide.append(label);
-    this.review.hidden=!this.allDone();
+    this.review.hidden=!this.allDone(); if(this.plan[this.step].poly){var note=document.createElement('div');note.textContent='모양 격자에 맞춰 촬영 (베타) · 위쪽 기준 '+top;this.guide.append(note);}
   };
   CameraScan.prototype.closeClip=function(){if(this.source===this.clip)this.source=null;var v=this.clip;this.clip=null;if(v){v.pause();v.removeAttribute('src');v.load();} if(this.clipUrl)URL.revokeObjectURL(this.clipUrl);this.clipUrl=null; if(this.clipControls)this.clipControls.hidden=true;};
   CameraScan.prototype.loadClip=function(file){
@@ -201,7 +202,8 @@
       fillFit(ctx, T('scan.canvas.empty'), S / 2, S / 2 - 8, S - 40);
       ctx.font = '14px system-ui, sans-serif'; fillFit(ctx, T('scan.canvas.https'), S / 2, S / 2 + 18, S - 40);
     }
-    var g = this.plan[this.step].grid, size = S * this.gridFrac, x0 = (S - size) / 2, cell = size / g;
+    var plan=this.plan[this.step]; if(plan.poly){this.drawPoly(plan,src);return;}
+    var g = plan.grid, size = S * this.gridFrac, x0 = (S - size) / 2, cell = size / g;
     var preview = null;
     if (src && (src.videoWidth || src.naturalWidth)) {
       var rgb = sampleGrid(ctx, x0, x0, size, g), smp = {}, self = this;
@@ -229,6 +231,24 @@
     ctx.direction = I ? I.dir() : 'ltr'; fillFit(ctx, s.title, S / 2, 20, S - 20); ctx.direction = 'ltr';
   };
   /** 采样当前面并更新结果 */
+  CameraScan.prototype.samplePoly=function(plan){
+    var ctx=this.ctx,S=this.canvas.width,size=S*this.gridFrac;
+    return plan.polys.map(function(poly,i){
+      var pts=poly.map(p=>[S/2+p[0]*size,S/2+p[1]*size]), x=pts.reduce((a,p)=>a+p[0],0)/pts.length,y=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+      var radius=Math.max(2,Math.min(8,Math.floor(size*.018))), left=Math.max(0,Math.round(x)-radius),top=Math.max(0,Math.round(y)-radius),d=ctx.getImageData(left,top,radius*2+1,radius*2+1).data;
+      var rgb=[[],[],[]];for(var j=0;j<d.length;j+=4)for(var k=0;k<3;k++)rgb[k].push(d[j+k]);
+      return {pts:pts,x:x,y:y,rgb:rgb.map(a=>a.sort((u,v)=>u-v)[a.length>>1]),si:plan.cells[i]};
+    });
+  };
+  CameraScan.prototype.drawPoly=function(plan,src){
+    var ctx=this.ctx,S=this.canvas.width,self=this, samples=this.samplePoly(plan), smp={};
+    samples.forEach(p=>smp[p.si]=p.rgb);var preview=src&&(src.videoWidth||src.naturalWidth)?classify(this.P,smp,{}):null;
+    ctx.strokeStyle='white';ctx.lineWidth=3;ctx.shadowColor='#111';ctx.shadowBlur=3;
+    samples.forEach(function(p){ctx.beginPath();p.pts.forEach(function(q,i){i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});ctx.closePath();ctx.stroke();});
+    ctx.shadowBlur=0;
+    if(preview)samples.forEach(function(p){ctx.beginPath();ctx.arc(p.x,p.y,8,0,Math.PI*2);ctx.fillStyle=self.P.colors[preview[p.si]].hex;ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke();});
+    ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,S,30);ctx.fillStyle='white';ctx.font='15px system-ui';ctx.textAlign='center';fillFit(ctx,plan.title+' · ↑ '+plan.top,S/2,20,S-20);
+  };
   CameraScan.prototype.capture = function () {
     this.cancelTimer(); if(this.clip && this.source===this.clip)this.clip.pause(); if (!this.source || !(this.source.videoWidth || this.source.naturalWidth) || (this.clip && this.clip.seeking)) { this.msg('scan.msg.needSource', true); return null; }
     this.draw();
@@ -236,14 +256,14 @@
     // 重新画一次干净的源图（不含叠加层）再采样
     var src = this.source, ctx = this.ctx, w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight, m = Math.min(w, h);
     ctx.drawImage(src, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S);
-    var rgb = sampleGrid(ctx, x0, x0, size, s.grid), self = this;
+    var rgb = s.poly ? this.samplePoly(s).map(function(x){return x.rgb;}) : sampleGrid(ctx, x0, x0, size, s.grid), self = this;
     s.cells.forEach(function (si, k) { self.samples[si] = rgb[k]; });
     this.done[this.step] = true;
     var result = this.result();
     if (this.opts.onResult) this.opts.onResult(result, this.allDone());
     var nDone = Object.keys(this.done).length;
     var total = this.plan.length;
-    if (this.allDone()) this.msg('scan.msg.allDone'); else this.msg('scan.msg.recognized', false, function () { return { title: s.title, done: nDone, total: total }; });
+    if (this.allDone()) this.msg('scan.msg.allDoneN',false,{total:total}); else this.msg('scan.msg.recognized', false, function () { return { title: s.title, done: nDone, total: total }; });
     if (this.source !== this.video && this.source !== this.clip) { this.source = null; this.ui.shot.disabled = true; bindText(this.ui.shot, 'scan.capture'); }
     var nxt = this.plan.findIndex(function (_, i) { return !self.done[i]; });
     this.goto(nxt >= 0 ? nxt : this.step); if(this.allDone() && this.stream)this.stopCamera();

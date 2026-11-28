@@ -1,4 +1,5 @@
 CubeLab.i18n.register('ko', {
+  'scan.msg.allDoneN': '{total}면 촬영 완료! 색상을 확인하고 풀이를 시작하세요.',
   "meta.title": "큐브 도우미 · 카메라로 찍고 3D 풀이 따라하기",
   "meta.description": "큐브의 색상을 촬영하거나 입력하고 단계별 3D 풀이를 확인하세요.",
   "app.name": "큐브 도우미",
@@ -30,7 +31,7 @@ CubeLab.i18n.register('ko', {
   "scan.prevFace": "← 이전 면",
   "scan.nextFace": "다음 면 →",
   "scan.reset": "촬영 초기화",
-  "scan.hint": "여섯 면을 모두 촬영한 뒤 인식한 색상을 확인하고 틀린 칸을 수정하세요. 촬영 화면의 작은 점은 인식된 색상입니다.",
+  "scan.hint": "필요한 면을 모두 촬영한 뒤 인식한 색상을 확인하고 틀린 칸을 수정하세요. 촬영 화면의 작은 점은 인식된 색상입니다.",
   "scan.stepTitle": "{i}/{n} 면: {title}",
   "scan.face.F": "앞면 (초록색 중심)",
   "scan.face.R": "오른쪽 면 (빨간색 중심)",
