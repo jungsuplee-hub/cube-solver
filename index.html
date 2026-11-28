@@ -34,7 +34,7 @@
 <main>
 <section class="quick-intro workflow" id="workflow"><small>CUBE GUIDE</small><h2>큐브 도우미</h2><nav class="workflow-steps" aria-label="진행 단계">
 <button type="button" data-step="1"><b>1</b><span>큐브 선택</span></button><button type="button" data-step="2"><b>2</b><span>촬영</span></button><button type="button" data-step="3"><b>3</b><span>검증·수정</span></button><button type="button" data-step="4"><b>4</b><span>풀기</span></button><button type="button" data-step="5"><b>5</b><span>따라 돌리기</span></button>
-</nav><div id="workflowPicker"><h3>1. 어떤 큐브인가요?</h3><p>큐브 종류를 선택하고 촬영을 시작하세요.</p><select id="workflowPuzzle" hidden aria-label="큐브 종류"></select><div id="workflowVisualPicker" class="visual-picker"></div><button type="button" class="btn primary" id="quickScan">선택 완료 · 촬영 시작 →</button><button type="button" class="btn" id="quickPaint">사진 없이 직접 입력</button><a class="btn gear-link" href="gear.html">⚙ 기어 큐브 (수동)</a><details><summary>지원 범위</summary><p>2×2~15×15, 피라밍크스, 스큐브, 메가밍크스: 촬영·색상 수정·풀이. 기어 큐브와 윈드밀 큐브는 별도 수동 방식. 스퀘어-1·미러·고스트·클락은 미지원.</p></details></div><div id="workflowContext" hidden><h3 id="workflowTitle"></h3><p id="workflowHint"></p></div><a class="btn study-entry" href="study.html">혼자 공부하기 · 큐브별 학습 →</a><button type="button" class="workflow-advanced" id="workflowAdvanced">기존 전체 기능 화면</button></section>
+</nav><div id="workflowPicker"><h3>1. 어떤 큐브인가요?</h3><p>큐브 종류를 선택하고 촬영을 시작하세요.</p><select id="workflowPuzzle" hidden aria-label="큐브 종류"></select><div id="workflowVisualPicker" class="visual-picker"></div><button type="button" class="btn primary" id="quickScan">선택 완료 · 촬영 시작 →</button><button type="button" class="btn" id="quickPaint">사진 없이 직접 입력</button><a class="btn gear-link" href="gear.html">⚙ 기어 큐브 (수동)</a><details><summary>지원 범위</summary><p>2×2~15×15, 피라밍크스, 스큐브, 메가밍크스: 촬영·색상 수정·풀이. 기어 큐브는 수동, 윈드밀 큐브는 사진 참고 및 수동 풀이 방식. 스퀘어-1·미러·고스트·클락은 미지원.</p></details></div><div id="workflowContext" hidden><h3 id="workflowTitle"></h3><p id="workflowHint"></p></div><a class="btn study-entry" href="study.html">혼자 공부하기 · 큐브별 학습 →</a><button type="button" class="workflow-advanced" id="workflowAdvanced">기존 전체 기능 화면</button></section>
   <!-- 舞台：左 3D / 右 图（始终 LTR） -->
   <section class="card stage" data-i18n-aria="stage.aria">
     <div class="workflow-play-actions"><button type="button" class="btn ghost" id="playerBack">← 색상 검증</button><button type="button" class="btn ghost" id="workflowRestart">새 큐브 선택</button></div><div class="mode-switch" role="tablist" data-i18n-aria="mode.aria">
@@ -224,10 +224,10 @@
 <script defer src="js/core/play-core.js?v=ecc4a3e5"></script>
 <script defer src="js/core/solver-client.js?v=2ab34bce"></script>
 <script defer src="js/core/net-editor.js?v=4c3c3fa1"></script>
-<script defer src="js/topbar.js?v=windmill18"></script>
+<script defer src="js/topbar.js?v=windmillphoto19"></script>
 <script defer src="js/core/poly-camera.js?v=6"></script>
 <script defer src="js/core/face-editor.js?v=2"></script>
-<script defer src="js/core/puzzle-picker.js?v=windmill18"></script>
+<script defer src="js/core/puzzle-picker.js?v=windmillphoto19"></script>
 <script defer src="js/app.js?v=neutral17"></script>
 
 
