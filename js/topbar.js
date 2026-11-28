@@ -94,7 +94,7 @@
     return R.PUZZLES.map(function (id) {
       return '<a role="menuitem" tabindex="-1" data-pid="' + id + '" href="' + R.path(lang, id) + '"' + (id === cur ? ' aria-current="true"' : '') + '>' +
         puzzleIcon(id) + '<span>' + esc(puzzleName(id, t)) + '</span></a>';
-    }).join('') + '<a role="menuitem" tabindex="-1" href="gear.html">⚙ <span>기어 큐브 (수동)</span></a>' + '<a role="menuitem" tabindex="-1" href="windmill.html">'+puzzleIcon('windmill')+'<span>윈드밀 큐브 (사진·수동)</span></a>';
+    }).join('') + '<a role="menuitem" tabindex="-1" href="gear.html">⚙ <span>기어 큐브 (수동)</span></a>' + '<a role="menuitem" tabindex="-1" href="windmill.html">'+puzzleIcon('windmill')+'<span>윈드밀 큐브 (사진·영상 베타)</span></a>';
   }
   function langItems(lang, pagePz, langs, R) {
     return langs.map(function (L) {

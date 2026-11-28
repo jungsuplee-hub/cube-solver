@@ -1,0 +1,46 @@
+/* Local photo-to-cubie matching. Exact logical-axis views; no network or AI service. */
+(function(){
+'use strict';
+const W=Windmill,T=THREE,P=W.pieces,N=W.scanNormals,F=['F','R','B','L','U','D'],letters=['U','R','F','D','L','B'],codes={U:40,R:70,F:100,D:130,L:160,B:190},rgb={U:[245,245,241],R:[217,54,50],F:[37,133,75],D:[240,206,48],L:[236,129,49],B:[40,96,180]};
+const S=112,E=1.55,vec=a=>new T.Vector3(...a),key=a=>a.join(','),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),rot=(p,q)=>vec(p).applyQuaternion(q).toArray().map(Math.round),same=(a,b)=>key(a)===key(b),pop=n=>{let x=0;while(n){n&=n-1;x++;}return x};
+function basis(f){let n=N[f],u=f==='U'?[0,0,-1]:f==='D'?[0,0,1]:[0,1,0],r=vec(u).cross(vec(n)).toArray();return {n,u,r};}
+function screen(v,b){return [S/2+dot(v,b.r)*S/(2*E),S/2-dot(v,b.u)*S/(2*E)];}
+function canvas(size=S){let c=document.createElement('canvas');c.width=c.height=size;return c;}
+const cv=canvas(),ctx=cv.getContext('2d',{willReadFrequently:true});
+function drawPiece(c,slot,f,context=ctx,mask=true,viewBasis=null){
+ let b=viewBasis||basis(f),q=W.orientations[c.ori],piece=P[c.id];
+ for(let surface of piece.surfaces){let normal=vec(surface.normal).applyQuaternion(q).toArray();if(dot(normal,b.n)<.02)continue;
+  let points=surface.vertices.map(v=>screen(vec(v).applyQuaternion(q).toArray(),b));context.beginPath();points.forEach((p,i)=>i?context.lineTo(...p):context.moveTo(...p));context.closePath();context.fillStyle=mask?'rgb('+(surface.color?codes[surface.color]:20)+',0,0)':surface.color?W.scanColors[surface.color]:'#181a1d';context.fill();
+ }
+}
+const cornerOrder=['URF','UFL','ULB','UBR','DFR','DLF','DBL','DRB'],edgeOrder=['UR','UF','UL','UB','DR','DF','DL','DB','FR','FL','BL','BR'];
+const sorted=s=>[...s].sort().join(''),ord=(p,type)=>(type===3?cornerOrder:edgeOrder).findIndex(x=>sorted(x)===sorted(p.label));
+const slotGroups={3:P.filter(p=>p.type===3).sort((a,b)=>ord(a,3)-ord(b,3)),2:P.filter(p=>p.type===2).sort((a,b)=>ord(a,2)-ord(b,2))};
+function orientationIndex(slot,p,q){if(slot.type===1)return 0;let order=(slot.type===3?cornerOrder:edgeOrder)[ord(slot,slot.type)],original=(slot.type===3?cornerOrder:edgeOrder)[ord(p,slot.type)][0],dest=letters.find(f=>same(N[f],rot(N[original],q)));return order.indexOf(dest);}
+let templates=null;
+function buildTemplates(){if(templates)return templates;templates=P.map(slot=>{
+ let candidates=[];for(let p of P.filter(p=>p.type===slot.type&&(slot.type!==1||p.id===slot.id)))for(let [ori,q] of W.orientations.entries()){
+  if(!same(rot(p.pos,q),slot.pos))continue;
+  if(slot.type===1&&slot.pos[1]!==0&&ori!==0)continue;
+  let c={id:p.id,ori,orientation:orientationIndex(slot,p,q),masks:{}};
+  for(let f of F.filter(f=>dot(slot.pos,N[f])===1)){ctx.clearRect(0,0,S,S);drawPiece(c,slot,f);let d=ctx.getImageData(0,0,S,S).data,indices=[],values=[];for(let i=0;i<S*S;i++){let v=d[i*4];if(d[i*4+3]>250&&(v===20||Object.values(codes).includes(v))){indices.push(i);values.push(v);}}c.masks[f]={indices:Int32Array.from(indices),values:Uint8Array.from(values)};}
+  candidates.push(c);
+ }return candidates;
+});return templates;}
+function lab(rgb){let [r,g,b]=rgb.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}),f=v=>v>.008856?Math.cbrt(v):7.787*v+16/116,x=f((.4124*r+.3576*g+.1805*b)/.95047),y=f(.2126*r+.7152*g+.0722*b),z=f((.0193*r+.1192*g+.9505*b)/1.08883);return [116*y-16,500*(x-y),200*(y-z)];}
+function distance(a,b){return Math.hypot(...a.map((v,i)=>v-b[i]));}
+async function decodePhoto(p){let im=new Image();im.src=p.url;await im.decode();let c=canvas(),x=c.getContext('2d',{willReadFrequently:true}),a=p.align||{x:0,y:0,scale:1,angle:0};x.fillStyle='#777';x.fillRect(0,0,S,S);x.translate(S/2+a.x*S/100,S/2+a.y*S/100);x.rotate(a.angle*Math.PI/180);x.scale(a.scale,a.scale);x.drawImage(im,-S/2,-S/2,S,S);return {canvas:c,data:x.getImageData(0,0,S,S).data};}
+function medianCenter(d){let c=[[],[],[]];for(let y=S/2-3;y<=S/2+3;y++)for(let x=S/2-3;x<=S/2+3;x++)for(let i=0;i<3;i++)c[i].push(d[(y*S+x)*4+i]);return c.map(a=>a.sort((x,y)=>x-y)[a.length>>1]);}
+function observations(images){let refs={};for(let f of F){let m=medianCenter(images[f].data);if(Math.max(...m)<60)throw Error(f+'면 중심이 너무 어둡거나 가려져 있습니다. 다시 촬영하세요.');refs[f]=lab(m);}let out={};for(let f of F){let d=images[f].data,classes=new Uint8Array(S*S),confidence=new Float32Array(S*S);for(let i=0;i<S*S;i++){let r=Array.from(d.slice(i*4,i*4+3)),v=lab(r),max=Math.max(...r),min=Math.min(...r);if(max<65){classes[i]=20;confidence[i]=1;continue;}let rank=letters.map(k=>[k,Math.min(distance(v,refs[k]),distance(v,lab(rgb[k]))+8)]).sort((a,b)=>a[1]-b[1]);classes[i]=rank[0][1]>42?0:codes[rank[0][0]];confidence[i]=classes[i]?Math.max(.15,Math.min(1,(rank[1][1]-rank[0][1])/14)):0;if(max-min<16&&classes[i]!==codes.U)confidence[i]*=.4;}out[f]={classes,confidence};}return out;}
+function cost(c,obs){let sum=0,count=0;for(let [f,m] of Object.entries(c.masks)){let o=obs[f];let err=0,n=0;for(let j=0;j<m.indices.length;j++){let i=m.indices[j],v=m.values[j],actual=o.classes[i],conf=o.confidence[i];if(v===20){err+=actual&&actual!==20?conf*.48:0;n+=.48;}else{err+=actual===v?0:actual===20?.85:actual?(.35+.65*conf):.50;n++;}}if(n){sum+=err/n;count++;}}return count?sum/count:10;}
+/* Exact minimum-cost assignment over legal corner/edge permutations, orientations and parity. */
+function assign(slots,type,scores,locks){let mod=type===3?3:2,n=slots.length,dp=new Map([[0,{cost:0,path:[]}]]);for(let slot of slots){let next=new Map();for(let [k,v] of dp){let mask=Math.floor(k/(mod*2)),ori=Math.floor(k/2)%mod,par=k%2;for(let c of scores[slot.id]){if(locks[slot.id]&&(locks[slot.id].id!==c.id||locks[slot.id].ori!==c.ori))continue;let j=ord(P[c.id],type),bit=1<<j;if(mask&bit)continue;let nk=((mask|bit)*mod+((ori+c.orientation)%mod))*2+(par^(pop(mask>>>(j+1))%2)),cc=v.cost+c.cost,old=next.get(nk);if(!old||cc<old.cost)next.set(nk,{cost:cc,path:v.path.concat(c)});}}dp=next;if(!dp.size)break;}let k=((1<<n)-1)*mod*2;return [dp.get(k),dp.get(k+1)];}
+function reconstructScores(scores,locks={}){let c=assign(slotGroups[3],3,scores,locks),e=assign(slotGroups[2],2,scores,locks),valid=[0,1].filter(i=>c[i]&&e[i]).sort((i,j)=>(c[i].cost+e[i].cost)-(c[j].cost+e[j].cost));if(!valid.length)throw Error('선택한 조각들의 조합이 불가능합니다. 수정한 조각을 다시 확인하세요.');let par=valid[0],result=Array(P.length);for(let type of [3,2])slotGroups[type].forEach((p,i)=>result[p.id]=(type===3?c[par]:e[par]).path[i]);for(let p of P.filter(x=>x.type===1)){let opts=scores[p.id].filter(c=>!locks[p.id]||(locks[p.id].id===c.id&&locks[p.id].ori===c.ori));if(!opts.length)throw Error('중심 방향 선택 오류');result[p.id]=opts[0];}let state=result.map(c=>({id:c.id,q:W.orientations[c.ori].clone()}));let v=CubeLab.getPuzzle('cube3').validate(W.facelets(state));if(!v.ok)throw Error('조각 방향 검증 실패: '+v.issues.map(i=>i.k).join(', '));return {result,state,scores};}
+async function reconstruct(photos,locks={}){if(F.some(f=>!photos[f]))throw Error('6면을 모두 촬영하세요.');let images={};for(let f of F)images[f]=await decodePhoto(photos[f]);let obs=observations(images),scores=buildTemplates().map(cs=>cs.map(c=>({...c,cost:cost(c,obs)})).sort((a,b)=>a.cost-b.cost));return {...reconstructScores(scores,locks),images};}
+function renderFace(result,f,target){let c=canvas(),x=c.getContext('2d');x.fillStyle='#8a9098';x.fillRect(0,0,S,S);for(let p of P.filter(p=>dot(p.pos,N[f])===1))drawPiece(result[p.id],p,f,x,false);target.width=S;target.height=S;target.getContext('2d').drawImage(c,0,0);}
+function slotAt(f,x,y){let b=basis(f),u=(.5-y)*2*E,r=(x-.5)*2*E,quant=v=>v<-.342?-1:v>.342?1:0,pos=b.n.map((v,i)=>v+b.r[i]*quant(r)+b.u[i]*quant(u));return P.find(p=>same(p.pos,pos));}
+function centerThumbnail(c,f){let b=basis(f),n=vec(b.n).addScaledVector(vec(b.r),.65).addScaledVector(vec(b.u),.30).normalize(),r=vec(b.u).cross(n).normalize(),u=n.clone().cross(r).normalize(),view={n:n.toArray(),r:r.toArray(),u:u.toArray()},full=canvas(),x=full.getContext('2d');x.fillStyle='#8a9098';x.fillRect(0,0,S,S);drawPiece(c,null,f,x,false,view);let out=canvas(90),g=out.getContext('2d'),d=x.getImageData(0,0,S,S).data,xx=[],yy=[];for(let i=0;i<S*S;i++){let j=i*4;if(d[j]!==138||d[j+1]!==144||d[j+2]!==152){xx.push(i%S);yy.push(Math.floor(i/S));}}if(!xx.length)return out;let l=Math.min(...xx),r0=Math.max(...xx),t=Math.min(...yy),b0=Math.max(...yy),size=Math.max(r0-l,b0-t)+10;g.drawImage(full,(l+r0-size)/2,(t+b0-size)/2,size,size,0,0,90,90);return out;}
+function thumbnail(c,f){let full=canvas(),x=full.getContext('2d');x.fillStyle='#8a9098';x.fillRect(0,0,S,S);drawPiece(c,null,f,x,false);let out=canvas(80),g=out.getContext('2d');let m=c.masks[f];if(!m||!m.indices.length)return out;let xs=Array.from(m.indices,i=>i%S),ys=Array.from(m.indices,i=>Math.floor(i/S)),minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys),d=Math.max(maxX-minX+1,maxY-minY+1)+8;g.drawImage(full,(minX+maxX-d)/2,(minY+maxY-d)/2,d,d,0,0,80,80);return out;}
+function pose(f){let b=basis(f),q=W.scanRotation;return {position:vec(b.n).applyQuaternion(q).toArray(),up:vec(b.u).applyQuaternion(q).toArray()};}
+window.WindmillReconstruct={F,S,E,basis,pose,buildTemplates,reconstruct,reconstructScores,renderFace,slotAt,thumbnail,centerThumbnail,decodePhoto,drawPiece,codes};
+})();
